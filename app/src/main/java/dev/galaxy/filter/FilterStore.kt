@@ -14,7 +14,7 @@ class FilterApp : Application() {
 }
 
 data class Event(val time: Long, val senders: Senders, val verdict: Verdict) {
-    val blocked get() = verdict == Verdict.BLOCK
+    val blocked get() = verdict.blocked
 
     fun json(): JSONObject = JSONObject()
         .put("time", time).put("names", JSONArray(senders.names))
@@ -33,10 +33,19 @@ class FilterStore(context: Context) {
         JSONArray(data).objects().map { Rule(it.getString("name"), it.getBoolean("on")) }
     } ?: listOf(Rule("GitHub"), Rule("Linear")))
         private set
+    var groups by mutableStateOf(prefs.getStringSet("groups", emptySet()).orEmpty().toSet())
+        private set
+
+    fun saveGroups(names: Set<String>) {
+        groups = names.mapNotNull(::groupHandle).toSet()
+        prefs.edit().putStringSet("groups", groups).apply()
+    }
+
     var events by mutableStateOf(JSONArray(prefs.getString("events", "[]")).objects().map {
         val names = it.getJSONArray("names")
         Event(it.getLong("time"), Senders(List(names.length()) { i -> names.getString(i) },
-            it.getBoolean("unknown"), it.getString("source")), Verdict.valueOf(it.getString("result")))
+            it.getBoolean("unknown"), it.getString("source"),
+            it.getString("result") == Verdict.GROUP.name), Verdict.valueOf(it.getString("result")))
     })
         private set
     private var day by mutableStateOf(prefs.getString("day", ""))

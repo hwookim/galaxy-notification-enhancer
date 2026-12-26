@@ -28,6 +28,22 @@ class DashboardTest {
         }
     }
 
+    @Test fun registerGroupFromMenu() = with(ui) {
+        onNodeWithContentDescription("더보기").performClick()
+        onNodeWithText("그룹 멘션").performClick()
+        onNode(hasSetTextAction()).performTextInput("@channel")
+        onNodeWithText("저장").assertIsNotEnabled()
+        onNode(hasSetTextAction()).performTextReplacement("@Team")
+        onNodeWithText("저장").performClick()
+        runOnIdle { assertTrue(FilterStore(activity).groups == setOf("team")) }
+        onNodeWithContentDescription("더보기").performClick()
+        onNodeWithText("그룹 멘션").performClick()
+        onNodeWithText("@team").assertIsDisplayed()
+        onNodeWithText("삭제").performClick()
+        onNodeWithText("저장").performClick()
+        runOnIdle { assertTrue(FilterStore(activity).groups.isEmpty()) }
+    }
+
     @Test fun manageRulesFromHome() = with(ui) {
         onNodeWithContentDescription("GitHub 차단").assertIsOn().performClick().assertIsOff()
         onNodeWithContentDescription("발신인 추가").performClick()

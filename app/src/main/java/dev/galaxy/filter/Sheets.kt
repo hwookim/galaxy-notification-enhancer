@@ -77,3 +77,38 @@ fun DetailSheet(store: FilterStore, event: Event, close: () -> Unit) {
         }
     }
 }
+
+@Composable
+fun GroupSheet(store: FilterStore, close: () -> Unit) {
+    var names by remember { mutableStateOf(store.groups) }
+    var input by remember { mutableStateOf("") }
+    val handle = groupHandle(input)
+    val valid = handle != null && handle !in names
+    Sheet("그룹 멘션", close) {
+        Text("등록한 @그룹으로 시작하는 그룹 대화 알림을 차단합니다. 같은 이름의 사용자를 그룹으로 오인할 수 있습니다. 본문은 저장하지 않습니다.",
+            style = MaterialTheme.typography.bodyMedium)
+        names.sorted().forEach { name ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("@$name", Modifier.weight(1f))
+                TextButton({ names = names - name }) { Text("삭제") }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(input, { input = it }, Modifier.weight(1f), singleLine = true,
+                label = { Text("그룹 핸들") }, placeholder = { Text("@team") },
+                isError = input.isNotBlank() && !valid)
+            TextButton({
+                if (handle != null) names = names + handle
+                input = ""
+            }, enabled = valid) { Text("추가") }
+        }
+        if (input.isNotBlank() && !valid) {
+            Text(if (handle == null) "전체 멘션을 제외한 그룹 핸들을 입력하세요" else "이미 등록한 그룹입니다",
+                color = MaterialTheme.colorScheme.error)
+        }
+        Action("저장", input.isBlank() || valid) {
+            store.saveGroups(if (handle != null) names + handle else names)
+            close()
+        }
+    }
+}

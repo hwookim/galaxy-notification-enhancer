@@ -5,7 +5,7 @@ import android.app.Notification.MessagingStyle.Message
 
 object SenderExtractor {
     // A summary may cover children that are absent from its own message array.
-    fun read(notification: Notification): Senders {
+    fun read(notification: Notification, groups: Set<String> = emptySet()): Senders {
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0)
             return Senders(emptyList(), true, "그룹 요약")
         return try {
@@ -21,8 +21,11 @@ object SenderExtractor {
             val names = messages.mapNotNull {
                 it.senderPerson?.name?.toString()?.trim()?.takeIf(String::isNotEmpty)
             }
-            Senders(names.distinctBy { it.lowercase() },
-                raw.isEmpty() || names.size != raw.size, "MessagingStyle · ${raw.size}건")
+            val incomplete = raw.isEmpty() || names.size != raw.size
+            val groupOnly = !incomplete && groups.isNotEmpty() &&
+                extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) &&
+                messages.all { onlyRegisteredGroup(it.text, groups) }
+            Senders(names.distinctBy { it.lowercase() }, incomplete, "MessagingStyle · ${raw.size}건", groupOnly)
         } catch (_: RuntimeException) {
             Senders(emptyList(), true, "형식 오류")
         }

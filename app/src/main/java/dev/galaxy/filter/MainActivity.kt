@@ -81,6 +81,7 @@ private sealed interface Panel {
     data class Detail(val event: Event) : Panel
     data object Access : Panel
     data object Clear : Panel
+    data object Groups : Panel
     data object Theme : Panel
 }
 
@@ -112,6 +113,7 @@ private fun Dashboard(store: FilterStore, access: Boolean, theme: String,
                 Box {
                     IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "더보기") }
                     DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem({ Text("그룹 멘션") }, { menu = false; panel = Panel.Groups })
                         DropdownMenuItem({ Text("화면 모드") }, { menu = false; panel = Panel.Theme })
                         DropdownMenuItem({ Text("알림 접근 설정") }, { menu = false; panel = Panel.Access })
                         if (history) DropdownMenuItem({ Text("기록 삭제") }, {
@@ -154,6 +156,7 @@ private fun Dashboard(store: FilterStore, access: Boolean, theme: String,
     when (val current = panel) {
         is Panel.Edit -> EditSheet(store, current.rule, close)
         is Panel.Detail -> DetailSheet(store, current.event, close)
+        Panel.Groups -> GroupSheet(store, close)
         Panel.Theme -> Sheet("화면 모드", close) {
             listOf("시스템 설정", "라이트 모드", "다크 모드").forEach {
                 TextButton({ setTheme(it); close() }, Modifier.fillMaxWidth()) {

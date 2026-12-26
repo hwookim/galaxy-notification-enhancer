@@ -89,6 +89,40 @@ class NotificationTest {
         service.destroy()
     }
 
+    private fun conversation(vararg texts: String, group: Boolean = true): Notification {
+        val style = Notification.MessagingStyle(person("Me")).setGroupConversation(group)
+        texts.forEach { style.addMessage(it, 10L, person("Colleague")) }
+        return Notification.Builder(app, "test").setStyle(style).build()
+    }
+
+    @Test fun registeredGroupIsOptInAndPersistedWithoutBody() {
+        val n = conversation("@team private", "@team review")
+        val store = FilterStore(app)
+        assertFalse(SenderExtractor.read(n, store.groups).groupOnly)
+        store.saveGroups(setOf("@Team"))
+        val result = SenderExtractor.read(n, FilterStore(app).groups)
+        val verdict = decide(true, emptyList(), result, true)
+        assertEquals(Verdict.GROUP, verdict)
+        assertEquals(Verdict.OFF, decide(false, emptyList(), result, true))
+        assertEquals(Verdict.PROTECTED, decide(true, emptyList(), result, false))
+        store.record(Event(1000, result, verdict))
+        val next = FilterStore(app)
+        assertTrue(next.events.single().blocked)
+        assertEquals(store.events, next.events)
+        assertEquals(1, next.total(LocalDate.now()))
+        assertFalse(app.getSharedPreferences("filter", Context.MODE_PRIVATE).all.toString().contains("private"))
+    }
+
+    @Test fun keepDmMixedOrUnknownConversation() {
+        val unknown = conversation("@team hello")
+        unknown.extras.remove(Notification.EXTRA_IS_GROUP_CONVERSATION)
+        listOf(unknown, conversation("@team hello", group = false),
+            conversation("@team hello", "ordinary"), conversation("@team hello", "@me"),
+            conversation("@team hello @me")).forEach {
+            assertEquals(Verdict.KEEP, decide(true, emptyList(), SenderExtractor.read(it, setOf("team")), true))
+        }
+    }
+
     @Test fun homeLaunches() {
         Robolectric.buildActivity(MainActivity::class.java).setup().use {
             assertTrue(it.get().window.decorView.isShown)

@@ -96,6 +96,8 @@ private fun Dashboard(store: FilterStore, access: Boolean, settings: () -> Unit)
                         item {
                             Text(if (access) "알림 접근 허용됨" else "알림 접근 권한이 필요합니다",
                                 fontWeight = FontWeight.Bold)
+                            Text("알림 접근을 허용하면 기기의 모든 알림을 읽을 수 있습니다. 이 앱은 Slack 발신인을 확인해 차단 대상 알림만 삭제 요청합니다.")
+                            Text("본문은 저장하지 않습니다. 필터를 꺼도 발신인과 판정 기록은 최근 200건까지 기기에 남습니다. 감지를 중단하려면 알림 접근을 해제하세요.")
                             Text("알림이 게시된 뒤 삭제하므로 소리나 진동이 먼저 발생할 수 있습니다.")
                             OutlinedButton(settings) { Text("알림 접근 설정 열기") }
                         }

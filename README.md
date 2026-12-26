@@ -4,14 +4,16 @@ Android 11 이상에서 Slack 앱(`com.Slack`)의 알림을 발신인 표시 이
 
 ## Galaxy에서 설치하기
 
-1. GitHub의 **Actions → Android**에서 성공한 실행을 열고 **Artifacts → galaxy-notification-filter-debug**를 내려받습니다. 압축을 풀고 Galaxy에서 `app-debug.apk`를 엽니다. Android Studio는 필요 없습니다.
+1. Galaxy에서 [v0.1.1 릴리스 APK](https://github.com/hwookim/galaxy-notification-filter/releases/download/v0.1.1/Galaxy-Notification-Filter-v0.1.1.apk)를 내려받아 엽니다. Play 프로텍트가 설치를 차단하면 설치를 중단하세요. 개발자 서명은 Google의 안전성 심사를 의미하지 않습니다.
 2. 앱을 열어 **전체 필터링**을 잠시 끄고 **알림 접근 설정 열기**에서 Galaxy Notification Filter를 허용합니다. Android가 부여하는 접근 범위는 기기 알림 전체입니다. 앱은 Slack 이외의 패키지를 즉시 건너뜁니다. 기기 보안 정책이 설치나 접근을 제한할 수 있습니다.
 3. 테스트용 Slack 알림을 받아 **알림 기록**에서 표시 이름과 알림 형식을 확인합니다. 이름이 정확하면 **발신인**에서 규칙을 조정하고 전체 필터링을 켭니다. 기록에서도 바로 추가할 수 있습니다.
 4. 필터를 끄면 삭제 요청만 중단됩니다. 감지까지 중단하려면 알림 접근 권한을 해제합니다. **기록 삭제**는 오늘 집계도 초기화합니다.
 
-각 GitHub 호스팅 실행에서 디버그 서명 키가 달라질 수 있습니다. 서명이 다르면 이전 앱을 제거해야 설치되며 로컬 규칙과 기록도 사라집니다.
+릴리스 APK와 디버그 APK는 서명이 다릅니다. 각 GitHub 호스팅 실행에서 디버그 서명 키가 달라질 수 있습니다. 서명이 다르면 이전 앱을 제거해야 설치되며 로컬 규칙과 기록도 사라집니다.
 
-## 판정과 개인정보
+## 개인정보 처리 방침과 권한 사용 목적
+
+알림 접근 권한은 기기에 게시된 Slack 알림의 발신인을 확인하고 차단 규칙에 해당하는 알림을 제거하기 위해 사용합니다. 외부 전송이나 제3자 제공은 없습니다. 앱 데이터를 지우거나 앱을 삭제하면 규칙과 기록도 삭제됩니다. 권한 해제는 기존 기록을 삭제하지 않습니다.
 
 - 알림의 `EXTRA_MESSAGES` 배열에서 각 메시지의 `senderPerson.name`을 읽습니다. 제목, 본문, 대화방 이름에서 발신인을 추측하지 않습니다. Slack이 구조화된 이름을 제공하지 않으면 차단할 수 없습니다.
 - 앞뒤 공백과 대소문자를 무시하고 전체 이름을 비교합니다. 같은 표시 이름은 구분할 수 없습니다. 확인된 모든 발신인이 활성 규칙과 일치하고 삭제 가능한 경우에만 해당 알림 키의 삭제를 요청합니다. 그룹 요약, 일부라도 식별에 실패한 알림, 허용 발신인이 섞인 알림은 남깁니다.
@@ -43,3 +45,15 @@ JDK 17, Android SDK Platform 35, Build Tools 34.0.0 및 Platform Tools를 설치
 ```
 
 APK 경로는 `app/build/outputs/apk/debug/app-debug.apk`입니다. 정책은 JUnit으로, 모의 Android 알림과 로컬 저장소, 홈 실행은 Robolectric으로 테스트합니다. GitHub Actions는 push, pull request, 수동 실행 시 테스트 후 APK를 업로드합니다.
+
+## 릴리스 서명
+
+동일한 패키지와 서명 키를 유지하고 업데이트마다 versionCode를 올립니다. 서명 키와 비밀번호는 Git에 올리지 않습니다. KEYSTORE와 PASSWORD_FILE에는 각각 비공개 PKCS12 파일과 비밀번호 파일 경로를 지정합니다.
+
+```sh
+./gradlew testReleaseUnitTest assembleRelease lintRelease
+tools="$ANDROID_HOME/build-tools/34.0.0"
+"$tools/apksigner" sign --ks "$KEYSTORE" --ks-key-alias galaxy --ks-pass "file:$PASSWORD_FILE" \
+  --out Galaxy-Notification-Filter.apk app/build/outputs/apk/release/app-release-unsigned.apk
+"$tools/apksigner" verify --print-certs Galaxy-Notification-Filter.apk
+```

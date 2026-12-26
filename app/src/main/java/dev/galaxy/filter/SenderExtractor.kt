@@ -1,0 +1,30 @@
+package dev.galaxy.filter
+
+import android.app.Notification
+import android.app.Notification.MessagingStyle.Message
+
+object SenderExtractor {
+    // A summary may cover children that are absent from its own message array.
+    fun read(notification: Notification): Senders {
+        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0)
+            return Senders(emptyList(), true, "그룹 요약")
+        return try {
+            val extras = notification.extras
+            @Suppress("DEPRECATION")
+            val raw = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+                ?: return Senders(emptyList(), true, when {
+                    extras.containsKey(Notification.EXTRA_TEXT_LINES) -> "여러 줄 알림"
+                    extras.containsKey(Notification.EXTRA_BIG_TEXT) -> "긴 텍스트 알림"
+                    else -> "메시지 배열 없음"
+                })
+            val messages = Message.getMessagesFromBundleArray(raw)
+            val names = messages.mapNotNull {
+                it.senderPerson?.name?.toString()?.trim()?.takeIf(String::isNotEmpty)
+            }
+            Senders(names.distinctBy { it.lowercase() },
+                raw.isEmpty() || names.size != raw.size, "MessagingStyle · ${raw.size}건")
+        } catch (_: RuntimeException) {
+            Senders(emptyList(), true, "형식 오류")
+        }
+    }
+}

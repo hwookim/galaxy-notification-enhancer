@@ -4,8 +4,8 @@ Android 11 이상에서 Slack 앱(`com.Slack`)의 알림을 발신인 표시 이
 
 ## Galaxy에서 설치하기
 
-1. Galaxy에서 [v0.2.0 릴리스 APK](https://github.com/hwookim/galaxy-notification-filter/releases/download/v0.2.0/Galaxy-Notification-Filter-v0.2.0.apk)를 내려받아 엽니다. Play 프로텍트가 설치를 차단하면 설치를 중단하세요. 개발자 서명은 Google의 안전성 심사를 의미하지 않습니다.
-2. 처음 실행하면 **알림 접근 필요 → 설정 열기**에서 Galaxy Notification Filter를 허용합니다. 이미 v0.1.1 릴리스가 설치돼 있다면 삭제하지 않고 업데이트하세요.
+1. Galaxy에서 [v0.3.0 릴리스 APK](https://github.com/hwookim/galaxy-notification-filter/releases/download/v0.3.0/Galaxy-Notification-Filter-v0.3.0.apk)를 내려받아 엽니다. Play 프로텍트가 설치를 차단하면 설치를 중단하세요. 개발자 서명은 Google의 안전성 심사를 의미하지 않습니다.
+2. 처음 실행하면 **알림 접근 필요 → 설정 열기**에서 Galaxy Notification Filter를 허용합니다. 이미 v0.1.1 또는 v0.2.0 릴리스가 설치돼 있다면 삭제하지 않고 업데이트하세요.
 3. 홈 상단에서 필터링을 켜거나 끕니다. **차단 목록**의 +로 이름을 추가하고, 이름을 눌러 수정하거나 삭제합니다. 각 이름 옆 스위치로 해당 규칙만 끌 수 있습니다.
 4. **최근 알림**에서 알림을 눌러 상세 정보와 발신인별 차단 메뉴를 확인합니다. **전체 보기**에서 날짜별 기록을 확인하거나 허용·차단으로 필터링합니다. 기록 화면의 **⋮ → 기록 삭제**는 오늘 집계도 초기화합니다.
 5. **⋮ → 화면 모드**에서 시스템 설정, 라이트 모드, 다크 모드를 선택합니다. 필터를 끄면 삭제 요청만 중단됩니다. 감지까지 중단하려면 **⋮ → 알림 접근 설정**에서 권한을 해제합니다.

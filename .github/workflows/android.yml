@@ -6,16 +6,36 @@ jobs:
   debug:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - run: sdkmanager "platforms;android-35" "build-tools;34.0.0"
+      - uses: gradle/actions/setup-gradle@v5
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0"'
       - run: ./gradlew testDebugUnitTest assembleDebug
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: galaxy-notification-filter-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  prerelease:
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v0.1.0'
+    needs: debug
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: galaxy-notification-filter-debug
+      - name: Publish tested Galaxy APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv app-debug.apk Galaxy-Notification-Filter-debug.apk
+          gh release create "$GITHUB_REF_NAME" Galaxy-Notification-Filter-debug.apk \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            --title "Galaxy Notification Filter $GITHUB_REF_NAME 테스트 버전" \
+            --notes "Android 11 이상용 디버그 APK입니다. 전체 필터를 끄고 알림 접근을 허용한 뒤 Slack 발신인 식별을 확인하세요. GitHub와 Linear가 기본 차단 대상입니다. 실기기 검증 전이며 소리와 진동이 먼저 발생할 수 있습니다."

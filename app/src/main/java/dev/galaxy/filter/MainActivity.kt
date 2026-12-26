@@ -6,11 +6,17 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -19,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
@@ -36,32 +43,54 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(
-                primary = Color(0xFF00685B), primaryContainer = Color(0xFFB6F3DF),
-                onPrimaryContainer = Color(0xFF00392F), background = Color(0xFFF5F8F7),
-                surface = Color.White, secondaryContainer = Color(0xFFCEF1E6)
-            )) {
+            var theme by remember { mutableStateOf(prefs.getString("theme", null) ?: "시스템 설정") }
+            val dark = if (theme == "시스템 설정") isSystemInDarkTheme() else theme == "다크 모드"
+            LaunchedEffect(dark) {
+                val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
+                enableEdgeToEdge(bars, bars)
+            }
+            MaterialTheme(colorScheme = if (dark) Night else Day) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Dashboard((application as FilterApp).store, access) {
-                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    }
+                    Dashboard((application as FilterApp).store, access, theme, {
+                        theme = it
+                        prefs.edit().putString("theme", it).apply()
+                    }) { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                 }
             }
         }
     }
 }
 
-private val timestamp = DateTimeFormatter.ofPattern("MM.dd  HH:mm:ss")
-private val tabs = listOf("홈", "발신인", "알림 기록")
+private val Day = lightColorScheme(
+    primary = Color(0xFF3358DD), background = Color(0xFFF3F4F8), surface = Color.White,
+    onSurface = Color(0xFF1C1E28), onSurfaceVariant = Color(0xFF646974),
+    surfaceVariant = Color(0xFFEDEEF3), outline = Color(0xFFC4C7D1),
+    errorContainer = Color(0xFFFFF0EF), onErrorContainer = Color(0xFFB34347)
+)
+private val Night = darkColorScheme(
+    primary = Color(0xFF96AFFF), background = Color(0xFF101114), surface = Color(0xFF1E2026),
+    onSurface = Color(0xFFF4F5FA), onSurfaceVariant = Color(0xFFADB1BE),
+    surfaceVariant = Color(0xFF30323B), outline = Color(0xFF565964),
+    errorContainer = Color(0xFF40282D), onErrorContainer = Color(0xFFFFA6A6)
+)
+
+private sealed interface Panel {
+    data class Edit(val rule: Rule?) : Panel
+    data class Detail(val event: Event) : Panel
+    data object Access : Panel
+    data object Clear : Panel
+    data object Theme : Panel
+}
 
 @Composable
-private fun Dashboard(store: FilterStore, access: Boolean, settings: () -> Unit) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+private fun Dashboard(store: FilterStore, access: Boolean, theme: String,
+                      setTheme: (String) -> Unit, settings: () -> Unit) {
+    var history by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableIntStateOf(0) }
-    var editing by remember { mutableStateOf<Rule?>(null) }
-    var clearing by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var panel by remember { mutableStateOf<Panel?>(null) }
     var today by remember { mutableStateOf(LocalDate.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -69,137 +98,117 @@ private fun Dashboard(store: FilterStore, access: Boolean, settings: () -> Unit)
             delay(15000)
         }
     }
-    Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        Text("Slack 알림 필터", Modifier.padding(20.dp),
-            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        TabRow(selectedTabIndex = tab) {
-            tabs.forEachIndexed { index, title ->
-                Tab(tab == index, { tab = index }, text = { Text(title) })
+    val homeState = rememberLazyListState()
+    BackHandler(history) { history = false }
+    val details: (Event) -> Unit = { panel = Panel.Detail(it) }
+    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 520.dp).fillMaxSize().padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (history) IconButton({ history = false }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로")
+                } else SlackMark()
+                Text(if (history) "알림 기록" else "Slack 알림 필터", Modifier.weight(1f),
+                    fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+                Box {
+                    IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "더보기") }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem({ Text("화면 모드") }, { menu = false; panel = Panel.Theme })
+                        DropdownMenuItem({ Text("알림 접근 설정") }, { menu = false; panel = Panel.Access })
+                        if (history) DropdownMenuItem({ Text("기록 삭제") }, {
+                            menu = false; panel = Panel.Clear
+                        })
+                    }
+                }
             }
-        }
-        key(tab, filter) {
-            LazyColumn(contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                when (tab) {
-                    0 -> {
-                        item {
-                            Card(colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                                Column(Modifier.padding(20.dp)) {
-                                    Toggle("전체 필터링", store.enabled, store::toggle)
-                                    Spacer(Modifier.height(16.dp))
-                                    Text("오늘 차단 요청")
-                                    Text("${store.total(today)}건", style = MaterialTheme.typography.displaySmall)
-                                }
-                            }
-                        }
-                        item {
-                            Text(if (access) "알림 접근 허용됨" else "알림 접근 권한이 필요합니다",
-                                fontWeight = FontWeight.Bold)
-                            Text("알림 접근을 허용하면 기기의 모든 알림을 읽을 수 있습니다. 이 앱은 Slack 발신인을 확인해 차단 대상 알림만 삭제 요청합니다.")
-                            Text("본문은 저장하지 않습니다. 필터를 꺼도 발신인과 판정 기록은 최근 200건까지 기기에 남습니다. 감지를 중단하려면 알림 접근을 해제하세요.")
-                            Text("알림이 게시된 뒤 삭제하므로 소리나 진동이 먼저 발생할 수 있습니다.")
-                            OutlinedButton(settings) { Text("알림 접근 설정 열기") }
-                        }
-                        item { Text("차단 대상", style = MaterialTheme.typography.titleMedium) }
-                        val active = store.rules.filter { it.enabled }
-                        if (active.isEmpty()) item { Text("활성화된 발신인이 없습니다.") }
-                        items(active) { Text(it.name) }
-                        item { TextButton({ tab = 1 }) { Text("발신인 관리 →") } }
-                    }
-                    1 -> {
-                        item { Button({ editing = Rule("") }) { Text("＋ 발신인 추가") } }
-                        items(store.rules) { rule ->
-                            Card {
-                                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                    Toggle(rule.name, rule.enabled) { store.update(rule, rule.copy(enabled = it)) }
-                                    TextButton({ editing = rule }) { Text("수정 및 삭제") }
-                                }
+            if (history) {
+                History(store.events, today, filter, { filter = it }, details)
+            } else {
+                LazyColumn(state = homeState, contentPadding = PaddingValues(bottom = 24.dp)) {
+                    item {
+                        Master(store, access, today) { panel = Panel.Access }
+                        Heading("차단 목록") {
+                            IconButton({ panel = Panel.Edit(null) }) {
+                                Icon(Icons.Default.Add, "발신인 추가", tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
-                    else -> {
-                        item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("전체", "허용", "차단").forEachIndexed { index, label ->
-                                    FilterChip(filter == index, { filter = index }, { Text(label) })
-                                }
-                                Spacer(Modifier.weight(1f))
-                                TextButton({ clearing = true }) { Text("기록 삭제") }
-                            }
-                            Text("최근 200건 · 차단은 삭제 요청 기준입니다.")
-                        }
-                        val visible = store.events.filter { filter == 0 || it.blocked == (filter == 2) }
-                        if (visible.isEmpty()) item { Text("표시할 알림이 없습니다.") }
-                        items(visible) { event ->
-                            EventCard(event, store)
+                    if (store.rules.isEmpty()) item { Empty("차단할 발신인을 추가하세요") }
+                    itemsIndexed(store.rules) { index, rule ->
+                        ListRow(index, store.rules.size) {
+                            Sender(rule.name, Modifier.weight(1f).clickable { panel = Panel.Edit(rule) })
+                            RuleSwitch(rule) { store.update(rule, rule.copy(enabled = it)) }
                         }
                     }
+                    item {
+                        Heading("최근 알림") {
+                            TextButton({ filter = 0; history = true }) { Text("전체 보기  〉") }
+                        }
+                    }
+                    if (store.events.isEmpty()) item { Empty("아직 감지한 알림이 없습니다") }
+                    eventRows(store.events.take(5), details)
                 }
             }
         }
     }
-    editing?.let { rule -> RuleDialog(store, rule) { editing = null } }
-    if (clearing) AlertDialog(
-        onDismissRequest = { clearing = false },
-        title = { Text("전체 기록과 오늘 집계를 지울까요?") },
-        confirmButton = { TextButton({ store.clear(); clearing = false }) { Text("삭제") } },
-        dismissButton = { TextButton({ clearing = false }) { Text("취소") } }
-    )
-}
-
-@Composable
-private fun Toggle(label: String, checked: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        Switch(checked, change)
-    }
-}
-
-@Composable
-private fun EventCard(event: Event, store: FilterStore) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            val time = Instant.ofEpochMilli(event.time).atZone(ZoneId.systemDefault()).format(timestamp)
-            val status = if (event.blocked) "차단" else "허용"
-            Text("$time   ·   $status", fontWeight = FontWeight.Bold)
-            Text("${event.senders.source}  ·  ${event.verdict.label}", style = MaterialTheme.typography.bodySmall)
-            event.senders.names.forEach { name ->
-                val rule = store.rules.find { matches(it.name, name) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, Modifier.weight(1f))
-                    if (rule?.enabled != true) TextButton({
-                        store.update(rule, rule?.copy(enabled = true) ?: Rule(name))
-                    }) { Text(if (rule == null) "차단 추가" else "차단 켜기") }
+    val close = { panel = null }
+    when (val current = panel) {
+        is Panel.Edit -> EditSheet(store, current.rule, close)
+        is Panel.Detail -> DetailSheet(store, current.event, close)
+        Panel.Theme -> Sheet("화면 모드", close) {
+            listOf("시스템 설정", "라이트 모드", "다크 모드").forEach {
+                TextButton({ setTheme(it); close() }, Modifier.fillMaxWidth()) {
+                    if (it == theme) Icon(Icons.Default.Check, "선택됨")
+                    Text(it)
                 }
             }
         }
+        Panel.Access -> Sheet("알림 접근 설정", close) {
+            Text("기기의 모든 알림에 접근할 수 있는 권한입니다. Slack 발신인을 확인해 차단 대상 알림만 삭제 요청합니다. 소리나 진동이 먼저 발생할 수 있습니다.")
+            Text("본문은 저장하지 않습니다. 필터를 꺼도 최근 200건의 발신인과 판정은 기기에 남습니다. 감지를 중단하려면 권한을 해제하세요.")
+            Action("설정 열기") { close(); settings() }
+        }
+        Panel.Clear -> Sheet("전체 기록과 오늘 집계를 지울까요?", close) {
+            Action("전체 삭제") { store.clear(); close() }
+        }
+        null -> Unit
+    }
+}
+
+private fun LazyListScope.eventRows(events: List<Event>, details: (Event) -> Unit) {
+    itemsIndexed(events) { index, event ->
+        ListRow(index, events.size, { details(event) }) { EventRow(event) }
     }
 }
 
 @Composable
-private fun RuleDialog(store: FilterStore, rule: Rule, close: () -> Unit) {
-    val old = rule.takeIf { it.name.isNotEmpty() }
-    var input by remember { mutableStateOf(rule.name) }
-    val duplicate = store.rules.any { it != old && matches(it.name, input) }
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(if (old == null) "발신인 추가" else "발신인 수정") },
-        text = {
-            Column {
-                OutlinedTextField(input, { input = it }, singleLine = true, label = { Text("표시 이름") },
-                    isError = duplicate, supportingText = {
-                        Text(if (duplicate) "이미 등록된 이름입니다." else "대소문자와 앞뒤 공백은 무시합니다.")
+private fun History(events: List<Event>, today: LocalDate, filter: Int,
+                    select: (Int) -> Unit, details: (Event) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.background(colors.surfaceVariant, CircleShape).padding(4.dp)) {
+        listOf("전체", "차단", "허용").forEachIndexed { index, label ->
+            val selected = index == filter
+            TextButton({ select(index) }, Modifier.weight(1f),
+                colors = ButtonDefaults.textButtonColors(
+                    containerColor = if (selected) colors.surface else Color.Transparent,
+                    contentColor = if (selected) colors.primary else colors.onSurfaceVariant
+                )) { Text(label) }
+        }
+    }
+    val groups = events.filter { filter == 0 || it.blocked == (filter == 1) }
+        .groupBy { Instant.ofEpochMilli(it.time).atZone(ZoneId.systemDefault()).toLocalDate() }
+    key(filter) {
+        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (groups.isEmpty()) item { Empty("표시할 알림이 없습니다") }
+            groups.forEach { (date, rows) ->
+                item {
+                    Heading(when (date) {
+                        today -> "오늘"
+                        today.minusDays(1) -> "어제"
+                        else -> date.format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))
                     })
-                if (old != null) TextButton({ store.update(old, null); close() }) {
-                    Text("발신인 삭제", color = MaterialTheme.colorScheme.error)
                 }
+                eventRows(rows, details)
             }
-        },
-        confirmButton = {
-            TextButton({ store.update(old, rule.copy(name = input.trim())); close() },
-                enabled = input.isNotBlank() && !duplicate) { Text("저장") }
-        },
-        dismissButton = { TextButton(close) { Text("취소") } }
-    )
+        }
+    }
 }

@@ -1,0 +1,60 @@
+package dev.galaxy.filter
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w390dp-h840dp")
+class DashboardTest {
+    @get:org.junit.Rule val ui = createAndroidComposeRule<MainActivity>()
+
+    @Test fun permissionAndTheme() = with(ui) {
+        onNodeWithText("알림 접근 필요").performClick()
+        onNodeWithText("설정 열기").assertIsDisplayed()
+        onNodeWithText("취소").performClick()
+        onNodeWithContentDescription("더보기").performClick()
+        onNodeWithText("화면 모드").performClick()
+        onNodeWithText("다크 모드").performClick()
+        runOnIdle {
+            val prefs = activity.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE)
+            assertTrue(prefs.getString("theme", null) == "다크 모드")
+        }
+    }
+
+    @Test fun manageRulesFromHome() = with(ui) {
+        onNodeWithContentDescription("GitHub 차단").assertIsOn().performClick().assertIsOff()
+        onNodeWithContentDescription("발신인 추가").performClick()
+        onNode(hasSetTextAction()).performTextInput(" github ")
+        onNodeWithText("저장").assertIsNotEnabled()
+        onNode(hasSetTextAction()).performTextReplacement("Jira")
+        onNodeWithText("저장").performClick()
+        onNodeWithContentDescription("Jira 차단").assertIsOn()
+        onNodeWithText("Jira").performClick()
+        onNodeWithText("목록에서 삭제").performClick()
+        onNodeWithText("Jira").assertDoesNotExist()
+    }
+
+    @Test fun historyFiltersAndAddsRule() = with(ui) {
+        val store = (activity.application as FilterApp).store
+        runOnIdle {
+            store.record(Event(1000, Senders(listOf("Jira"), false, "test"), Verdict.KEEP))
+            store.record(Event(2000, Senders(listOf("GitHub"), false, "test"), Verdict.BLOCK))
+        }
+        onNodeWithText("전체 보기", substring = true).performClick()
+        onAllNodesWithText("허용").onFirst().performClick()
+        onNodeWithText("GitHub").assertDoesNotExist()
+        onNodeWithText("Jira").performClick()
+        onNodeWithText("차단 목록에 추가").performClick()
+        runOnIdle { assertTrue(store.rules.toString(), store.rules.contains(Rule("Jira"))) }
+        onNodeWithContentDescription("뒤로").performClick()
+        onNodeWithContentDescription("Jira 차단").assertIsOn()
+        Unit
+    }
+}

@@ -1,0 +1,18 @@
+name: Publish signed APK
+on:
+  push:
+    branches: [apk-v0.3.1]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "d59c23902f84b0ecb57f3624a02e7704e4cb7f51ca929bbf5a7bf193cf1b4db2  Galaxy-Notification-Filter-v0.3.1.apk" | sha256sum -c -
+          gh release create "v0.3.1" "Galaxy-Notification-Filter-v0.3.1.apk" --repo hwookim/galaxy-notification-filter --target "aed3ec0ac5da66453fd9ac756e66725443aa3ec0" --prerelease --title "Galaxy Notification Filter v0.3.1" --notes-file notes.md

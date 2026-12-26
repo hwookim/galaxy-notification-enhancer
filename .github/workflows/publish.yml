@@ -1,0 +1,26 @@
+name: Publish signed v0.1.1
+on:
+  push:
+    branches: [apk-v0.1.1]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify signed file and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file=Galaxy-Notification-Filter-v0.1.1.apk
+          sha=0f2a3cda41e4653cecc1d588462e5f48dd4dcfb2a4d374f5c8d8f158b7cefbed
+          echo "$sha  $file" | sha256sum -c -
+          gh release create v0.1.1 "$file" --repo "$GITHUB_REPOSITORY" --target cdf4312be90a8e910a323eafb3cc8ed9520142a3 \
+            --title "Galaxy Notification Filter v0.1.1" --prerelease \
+            --notes "Android 11 이상용 릴리스 서명 APK입니다. 알림 접근 권한의 범위와 기록 보관 안내를 추가했습니다. 실기기 검증 전이며 Play 프로텍트가 설치를 차단할 경우 설치를 중단하세요. 디버그 APK와 서명이 다릅니다.
+
+          SHA-256: $sha"

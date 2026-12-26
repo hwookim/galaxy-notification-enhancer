@@ -41,7 +41,8 @@ class FilterStore(context: Context) {
         prefs.edit().putStringSet("groups", groups).apply()
     }
 
-    var events by mutableStateOf(JSONArray(prefs.getString("events", "[]")).objects().map {
+    var events by mutableStateOf(JSONArray(prefs.getString("events", "[]")).objects()
+        .filterNot { it.getString("source") == SenderExtractor.SUMMARY }.map {
         val names = it.getJSONArray("names")
         Event(it.getLong("time"), Senders(List(names.length()) { i -> names.getString(i) },
             it.getBoolean("unknown"), it.getString("source"),

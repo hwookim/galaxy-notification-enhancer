@@ -14,12 +14,28 @@ enum class Verdict(val label: String) {
 
 fun matches(a: String, b: String) = a.trim().equals(b.trim(), ignoreCase = true)
 
+private val botSuffix = Regex("""\((?:봇|bot)\)$""", RegexOption.IGNORE_CASE)
+
+fun baseName(name: String): String {
+    val trimmed = name.trim()
+    return trimmed.replace(botSuffix, "").trimEnd().ifEmpty { trimmed }
+}
+
+fun senderRule(rules: List<Rule>, name: String): Rule? {
+    // A disabled exact rule must also override the more general base name.
+    rules.find { matches(it.name, name) }?.let { return it }
+    val base = baseName(name)
+    if (base == name.trim()) return null
+    return rules.find { baseName(it.name) != it.name.trim() && matches(baseName(it.name), base) }
+        ?: rules.find { matches(it.name, base) }
+}
+
 fun decide(enabled: Boolean, rules: List<Rule>, senders: Senders, clearable: Boolean): Verdict {
     if (senders.incomplete || senders.names.isEmpty() || senders.names.any { it.isBlank() })
         return Verdict.UNKNOWN
     if (!enabled) return Verdict.OFF
     if (!clearable) return Verdict.PROTECTED
     if (senders.groupOnly) return Verdict.GROUP
-    return if (senders.names.all { name -> rules.any { it.enabled && matches(it.name, name) } })
+    return if (senders.names.all { name -> senderRule(rules, name)?.enabled == true })
         Verdict.BLOCK else Verdict.KEEP
 }

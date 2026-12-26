@@ -89,6 +89,29 @@ class NotificationTest {
         service.destroy()
     }
 
+    @Test fun summaryIsNotRecordedButUnknownNotificationsRemain() {
+        val service = Robolectric.buildService(SlackListener::class.java).create()
+        val store = (app as FilterApp).store
+        fun post(n: Notification) {
+            service.get().onNotificationPosted(StatusBarNotification("com.Slack", "com.Slack",
+                1, null, 1000, 1, 0, n, Process.myUserHandle(), 1L))
+        }
+        post(notification("GitHub(봇)"))
+        post(notification("GitHub(봇)").apply { flags = flags or Notification.FLAG_GROUP_SUMMARY })
+        assertEquals(Verdict.BLOCK, store.events.single().verdict)
+        post(Notification.Builder(app, "test").build())
+        assertEquals(Verdict.UNKNOWN, store.events.first().verdict)
+        assertEquals(2, store.events.size)
+        service.destroy()
+    }
+
+    @Test fun oldSummariesAreHiddenOnUpgrade() {
+        val store = FilterStore(app)
+        store.record(Event(1, Senders(emptyList(), true, "그룹 요약"), Verdict.UNKNOWN))
+        store.record(Event(2, Senders(emptyList(), true, "형식 오류"), Verdict.UNKNOWN))
+        assertEquals("형식 오류", FilterStore(app).events.single().senders.source)
+    }
+
     private fun conversation(vararg texts: String, group: Boolean = true): Notification {
         val style = Notification.MessagingStyle(person("Me")).setGroupConversation(group)
         texts.forEach { style.addMessage(it, 10L, person("Colleague")) }

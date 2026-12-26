@@ -4,10 +4,14 @@ import android.app.Notification
 import android.app.Notification.MessagingStyle.Message
 
 object SenderExtractor {
+    const val SUMMARY = "그룹 요약"
+
+    fun isSummary(notification: Notification) = notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+
     // A summary may cover children that are absent from its own message array.
     fun read(notification: Notification, groups: Set<String> = emptySet()): Senders {
-        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0)
-            return Senders(emptyList(), true, "그룹 요약")
+        if (isSummary(notification))
+            return Senders(emptyList(), true, SUMMARY)
         return try {
             val extras = notification.extras
             @Suppress("DEPRECATION")

@@ -128,7 +128,7 @@ fun ListRow(index: Int, count: Int, click: (() -> Unit)? = null, content: @Compo
 fun Sender(name: String, modifier: Modifier, compact: Boolean = false) {
     Row(modifier.heightIn(min = if (compact) 57.dp else 62.dp).padding(start = 17.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val logo = when (name.lowercase()) {
+        val logo = when (baseName(name).lowercase()) {
             "github" -> R.drawable.github
             "linear" -> R.drawable.linear
             "jira" -> R.drawable.jira
@@ -151,7 +151,7 @@ fun RowScope.EventRow(event: Event) {
     val colors = MaterialTheme.colorScheme
     val names = event.senders.names
     val title = if (names.size > 1) "${names.first()} 외 ${names.size - 1}명"
-        else names.firstOrNull() ?: "알 수 없음"
+        else names.firstOrNull()?.let(::baseName) ?: "알 수 없음"
     Sender(title, Modifier.weight(1f), compact = true)
     Text(Instant.ofEpochMilli(event.time).atZone(ZoneId.systemDefault()).format(clock),
         fontSize = 13.sp, color = colors.onSurfaceVariant)

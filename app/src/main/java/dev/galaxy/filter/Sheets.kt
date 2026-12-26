@@ -64,7 +64,7 @@ fun DetailSheet(store: FilterStore, event: Event, close: () -> Unit) {
         Text("$time · $status")
         Text("${event.senders.source} · ${event.verdict.label}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         names.forEach { name ->
-            val old = store.rules.find { matches(it.name, name) }
+            val old = senderRule(store.rules, name)
             if (names.size > 1) Text(name, fontWeight = FontWeight.Bold)
             Action(when (old?.enabled) {
                 true -> "차단 끄기"

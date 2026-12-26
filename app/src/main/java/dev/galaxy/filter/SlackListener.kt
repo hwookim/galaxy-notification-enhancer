@@ -5,7 +5,7 @@ import android.service.notification.StatusBarNotification
 
 class SlackListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName != "com.Slack") return
+        if (sbn.packageName != "com.Slack" || SenderExtractor.isSummary(sbn.notification)) return
         val store = (application as FilterApp).store
         val senders = SenderExtractor.read(sbn.notification, if (store.enabled) store.groups else emptySet())
         var verdict = decide(store.enabled, store.rules, senders, sbn.isClearable)

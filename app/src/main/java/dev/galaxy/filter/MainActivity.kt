@@ -77,7 +77,7 @@ private val Night = darkColorScheme(
 )
 
 private sealed interface Panel {
-    data class Edit(val rule: Rule?) : Panel
+    data class Edit(val rule: Rule?, val app: SourceApp) : Panel
     data class Detail(val event: Event) : Panel
     data object Access : Panel
     data object Clear : Panel
@@ -90,6 +90,7 @@ private fun Dashboard(store: FilterStore, access: Boolean, theme: String,
                       setTheme: (String) -> Unit, settings: () -> Unit) {
     var history by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableIntStateOf(0) }
+    var selected by rememberSaveable { mutableStateOf<SourceApp?>(null) }
     var menu by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf<Panel?>(null) }
     var today by remember { mutableStateOf(LocalDate.now()) }
@@ -107,8 +108,8 @@ private fun Dashboard(store: FilterStore, access: Boolean, theme: String,
             Row(Modifier.fillMaxWidth().heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (history) IconButton({ history = false }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로")
-                } else SlackMark()
-                Text(if (history) "알림 기록" else "Slack 알림 필터", Modifier.weight(1f),
+                } else Icon(Icons.Default.Notifications, null, Modifier.padding(end = 10.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(if (history) "알림 기록" else "알림 필터", Modifier.weight(1f),
                     fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
                 Box {
                     IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "더보기") }
@@ -125,19 +126,21 @@ private fun Dashboard(store: FilterStore, access: Boolean, theme: String,
             if (history) {
                 History(store.events, today, filter, { filter = it }, details)
             } else {
+                val rules = store.rules.filter { selected == null || it.app == selected }
                 LazyColumn(state = homeState, contentPadding = PaddingValues(bottom = 24.dp)) {
                     item {
                         Master(store, access, today) { panel = Panel.Access }
                         Heading("차단 목록") {
-                            IconButton({ panel = Panel.Edit(null) }) {
+                            IconButton({ panel = Panel.Edit(null, selected ?: SourceApp.SLACK) }) {
                                 Icon(Icons.Default.Add, "발신인 추가", tint = MaterialTheme.colorScheme.primary)
                             }
                         }
+                        SourcePicker(selected, true) { selected = it }
                     }
-                    if (store.rules.isEmpty()) item { Empty("차단할 발신인을 추가하세요") }
-                    itemsIndexed(store.rules) { index, rule ->
-                        ListRow(index, store.rules.size) {
-                            Sender(rule.name, Modifier.weight(1f).clickable { panel = Panel.Edit(rule) })
+                    if (rules.isEmpty()) item { Empty("차단할 발신인을 추가하세요") }
+                    itemsIndexed(rules) { index, rule ->
+                        ListRow(index, rules.size) {
+                            Sender(rule.name, rule.app, Modifier.weight(1f).clickable { panel = Panel.Edit(rule, rule.app) })
                             RuleSwitch(rule) { store.update(rule, rule.copy(enabled = it)) }
                         }
                     }
@@ -154,7 +157,7 @@ private fun Dashboard(store: FilterStore, access: Boolean, theme: String,
     }
     val close = { panel = null }
     when (val current = panel) {
-        is Panel.Edit -> EditSheet(store, current.rule, close)
+        is Panel.Edit -> EditSheet(store, current.rule, current.app, close)
         is Panel.Detail -> DetailSheet(store, current.event, close)
         Panel.Groups -> GroupSheet(store, close)
         Panel.Theme -> Sheet("화면 모드", close) {
@@ -166,7 +169,7 @@ private fun Dashboard(store: FilterStore, access: Boolean, theme: String,
             }
         }
         Panel.Access -> Sheet("알림 접근 설정", close) {
-            Text("기기의 모든 알림에 접근할 수 있는 권한입니다. Slack 발신인을 확인해 차단 대상 알림만 삭제 요청합니다. 소리나 진동이 먼저 발생할 수 있습니다.")
+            Text("기기의 모든 알림에 접근할 수 있는 권한입니다. Slack과 GitHub 발신인을 확인해 차단 대상 알림만 삭제 요청합니다. 소리나 진동이 먼저 발생할 수 있습니다.")
             Text("본문은 저장하지 않습니다. 필터를 꺼도 최근 200건의 발신인과 판정은 기기에 남습니다. 감지를 중단하려면 권한을 해제하세요.")
             Action("설정 열기") { close(); settings() }
         }

@@ -19,8 +19,11 @@ data class Event(val time: Long, val senders: Senders, val verdict: Verdict) {
     fun json(): JSONObject = JSONObject()
         .put("time", time).put("names", JSONArray(senders.names))
         .put("unknown", senders.incomplete).put("source", senders.source)
-        .put("result", verdict.name)
+        .put("app", senders.app.name).put("result", verdict.name)
 }
+
+// Versions before 0.4.0 only stored Slack data.
+private fun JSONObject.app() = SourceApp.valueOf(optString("app", SourceApp.SLACK.name))
 
 private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 
@@ -30,7 +33,7 @@ class FilterStore(context: Context) {
     var enabled by mutableStateOf(prefs.getBoolean("enabled", true))
         private set
     var rules by mutableStateOf(prefs.getString("rules", null)?.let { data ->
-        JSONArray(data).objects().map { Rule(it.getString("name"), it.getBoolean("on")) }
+        JSONArray(data).objects().map { Rule(it.getString("name"), it.getBoolean("on"), it.app()) }
     } ?: listOf(Rule("GitHub"), Rule("Linear")))
         private set
     var groups by mutableStateOf(prefs.getStringSet("groups", emptySet()).orEmpty().toSet())
@@ -46,7 +49,7 @@ class FilterStore(context: Context) {
         val names = it.getJSONArray("names")
         Event(it.getLong("time"), Senders(List(names.length()) { i -> names.getString(i) },
             it.getBoolean("unknown"), it.getString("source"),
-            it.getString("result") == Verdict.GROUP.name), Verdict.valueOf(it.getString("result")))
+            it.getString("result") == Verdict.GROUP.name, it.app()), Verdict.valueOf(it.getString("result")))
     })
         private set
     private var day by mutableStateOf(prefs.getString("day", ""))
@@ -67,7 +70,7 @@ class FilterStore(context: Context) {
             old != null -> next[next.indexOf(old)] = new
         }
         rules = next
-        val data = JSONArray(next.map { JSONObject().put("name", it.name).put("on", it.enabled) })
+        val data = JSONArray(next.map { JSONObject().put("name", it.name).put("on", it.enabled).put("app", it.app.name) })
         prefs.edit().putString("rules", data.toString()).apply()
     }
 

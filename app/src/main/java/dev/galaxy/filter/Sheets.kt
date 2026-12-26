@@ -33,15 +33,23 @@ fun Action(label: String, enabled: Boolean = true, perform: () -> Unit) {
 }
 
 @Composable
-fun EditSheet(store: FilterStore, rule: Rule?, close: () -> Unit) {
+fun EditSheet(store: FilterStore, rule: Rule?, initialApp: SourceApp, close: () -> Unit) {
     var input by remember { mutableStateOf(rule?.name.orEmpty()) }
-    val duplicate = store.rules.any { it != rule && matches(it.name, input) }
+    var app by remember { mutableStateOf(initialApp) }
+    val github = app == SourceApp.GITHUB
+    val name = if (github) githubHandle(input) else input.trim().ifEmpty { null }
+    val duplicate = name != null && store.rules.any { it != rule && it.app == app && matches(it.name, name) }
+    val invalid = input.isNotBlank() && name == null
     Sheet(if (rule == null) "발신인 추가" else "발신인 수정", close) {
+        if (rule == null) SourcePicker(app, false) { app = it ?: initialApp }
+        else Text(app.label)
         OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("표시 이름") }, isError = duplicate)
+            label = { Text(if (github) "GitHub 계정" else "표시 이름") },
+            placeholder = { if (github) Text("@username") }, isError = duplicate || invalid)
+        if (invalid) Text("GitHub 계정 이름을 확인하세요", color = MaterialTheme.colorScheme.error)
         if (duplicate) Text("이미 등록된 이름입니다", color = MaterialTheme.colorScheme.error)
-        Action("저장", input.isNotBlank() && !duplicate) {
-            store.update(rule, Rule(input.trim(), rule?.enabled ?: true))
+        Action("저장", name != null && !duplicate) {
+            store.update(rule, Rule(requireNotNull(name), rule?.enabled ?: true, app))
             close()
         }
         if (rule != null) TextButton({ store.update(rule, null); close() }) {
@@ -61,17 +69,17 @@ fun DetailSheet(store: FilterStore, event: Event, close: () -> Unit) {
         1 -> names.first()
         else -> "발신인 ${names.size}명"
     }, close) {
-        Text("$time · $status")
+        Text("${event.senders.app.label} · $time · $status")
         Text("${event.senders.source} · ${event.verdict.label}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         names.forEach { name ->
-            val old = senderRule(store.rules, name)
+            val old = senderRule(store.rules, name, event.senders.app)
             if (names.size > 1) Text(name, fontWeight = FontWeight.Bold)
             Action(when (old?.enabled) {
                 true -> "차단 끄기"
                 false -> "차단 켜기"
                 null -> "차단 목록에 추가"
             }) {
-                store.update(old, old?.copy(enabled = !old.enabled) ?: Rule(name))
+                store.update(old, old?.copy(enabled = !old.enabled) ?: Rule(name, app = event.senders.app))
                 close()
             }
         }

@@ -44,6 +44,30 @@ class DashboardTest {
         runOnIdle { assertTrue(FilterStore(activity).groups.isEmpty()) }
     }
 
+    @Test fun gitHubRuleTabAndAccountEntry() = with(ui) {
+        onAllNodesWithText("GitHub").onFirst().performClick()
+        onNodeWithContentDescription("Linear 차단").assertDoesNotExist()
+        onNodeWithContentDescription("발신인 추가").performClick()
+        onNode(hasSetTextAction()).performTextInput("review-bot")
+        onNodeWithText("저장").performClick()
+        onNodeWithContentDescription("@review-bot 차단").assertIsOn()
+        runOnIdle { assertTrue(FilterStore(activity).rules.contains(Rule("@review-bot", app = SourceApp.GITHUB))) }
+        onNodeWithText("Slack").performClick()
+        onNodeWithContentDescription("@review-bot 차단").assertDoesNotExist()
+        onNodeWithContentDescription("Linear 차단").assertIsOn()
+        Unit
+    }
+
+    @Test fun gitHubHistoryCreatesOnlyGitHubRule() = with(ui) {
+        val store = (activity.application as FilterApp).store
+        runOnIdle {
+            store.record(Event(1000, Senders(listOf("@example"), false, "test", app = SourceApp.GITHUB), Verdict.KEEP))
+        }
+        onNodeWithText("@example").performScrollTo().performClick()
+        onNodeWithText("차단 목록에 추가").performClick()
+        runOnIdle { assertTrue(store.rules.contains(Rule("@example", app = SourceApp.GITHUB))) }
+    }
+
     @Test fun manageRulesFromHome() = with(ui) {
         onNodeWithContentDescription("GitHub 차단").assertIsOn().performClick().assertIsOff()
         onNodeWithContentDescription("발신인 추가").performClick()

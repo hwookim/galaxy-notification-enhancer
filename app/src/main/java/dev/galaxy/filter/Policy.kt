@@ -1,9 +1,14 @@
 package dev.galaxy.filter
 
-data class Rule(val name: String, val enabled: Boolean = true)
+enum class SourceApp(val label: String, val packageName: String) {
+    SLACK("Slack", "com.Slack"),
+    GITHUB("GitHub", "com.github.android")
+}
+
+data class Rule(val name: String, val enabled: Boolean = true, val app: SourceApp = SourceApp.SLACK)
 
 data class Senders(val names: List<String>, val incomplete: Boolean, val source: String,
-                   val groupOnly: Boolean = false)
+                   val groupOnly: Boolean = false, val app: SourceApp = SourceApp.SLACK)
 
 enum class Verdict(val label: String) {
     BLOCK("모두 차단 대상"), GROUP("그룹 멘션"), OFF("필터 꺼짐"), UNKNOWN("발신인 식별 실패"),
@@ -21,7 +26,12 @@ fun baseName(name: String): String {
     return trimmed.replace(botSuffix, "").trimEnd().ifEmpty { trimmed }
 }
 
-fun senderRule(rules: List<Rule>, name: String): Rule? {
+fun senderRule(allRules: List<Rule>, name: String, app: SourceApp = SourceApp.SLACK): Rule? {
+    val rules = allRules.filter { it.app == app }
+    if (app == SourceApp.GITHUB) {
+        val handle = githubHandle(name) ?: return null
+        return rules.find { githubHandle(it.name).equals(handle, ignoreCase = true) }
+    }
     // A disabled exact rule must also override the more general base name.
     rules.find { matches(it.name, name) }?.let { return it }
     val base = baseName(name)
@@ -35,7 +45,7 @@ fun decide(enabled: Boolean, rules: List<Rule>, senders: Senders, clearable: Boo
         return Verdict.UNKNOWN
     if (!enabled) return Verdict.OFF
     if (!clearable) return Verdict.PROTECTED
-    if (senders.groupOnly) return Verdict.GROUP
-    return if (senders.names.all { name -> senderRule(rules, name)?.enabled == true })
+    if (senders.app == SourceApp.SLACK && senders.groupOnly) return Verdict.GROUP
+    return if (senders.names.all { name -> senderRule(rules, name, senders.app)?.enabled == true })
         Verdict.BLOCK else Verdict.KEEP
 }

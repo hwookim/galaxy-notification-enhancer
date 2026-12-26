@@ -12,11 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -34,15 +31,13 @@ private val blue = Color(0xFF395BEC)
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 
 @Composable
-fun SlackMark() {
-    Canvas(Modifier.padding(start = 5.dp, end = 11.dp).size(28.dp)) {
-        val u = size.width / 24
-        listOf(0xFF36C5F0, 0xFF2EB67D, 0xFFECB22E, 0xFFE01E5A).forEachIndexed { i, color ->
-            rotate(i * 90f) {
-                drawRoundRect(Color(color), Offset(u, 6.7f*u), Size(10.3f*u, 4.6f*u), CornerRadius(2.3f*u))
-                drawCircle(Color(color), 2.3f*u, Offset(9*u, 3.3f*u))
-                drawRect(Color(color), Offset(9*u, 3.3f*u), Size(2.3f*u, 2.3f*u))
-            }
+fun SourcePicker(selected: SourceApp?, includeAll: Boolean, select: (SourceApp?) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val options = if (includeAll) listOf(null) + SourceApp.entries else SourceApp.entries
+        options.forEach { app ->
+            FilterChip(selected == app, { select(app) }, {
+                Text(app?.label ?: "전체", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }, modifier = Modifier.weight(1f), shape = CircleShape)
         }
     }
 }
@@ -125,10 +120,10 @@ fun ListRow(index: Int, count: Int, click: (() -> Unit)? = null, content: @Compo
 }
 
 @Composable
-fun Sender(name: String, modifier: Modifier, compact: Boolean = false) {
+fun Sender(name: String, app: SourceApp, modifier: Modifier, compact: Boolean = false) {
     Row(modifier.heightIn(min = if (compact) 57.dp else 62.dp).padding(start = 17.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val logo = when (baseName(name).lowercase()) {
+        val logo = if (app == SourceApp.GITHUB) R.drawable.github else when (baseName(name).lowercase()) {
             "github" -> R.drawable.github
             "linear" -> R.drawable.linear
             "jira" -> R.drawable.jira
@@ -142,7 +137,10 @@ fun Sender(name: String, modifier: Modifier, compact: Boolean = false) {
                     fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+        Column {
+            Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+            Text(app.label, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -152,7 +150,7 @@ fun RowScope.EventRow(event: Event) {
     val names = event.senders.names
     val title = if (names.size > 1) "${names.first()} 외 ${names.size - 1}명"
         else names.firstOrNull()?.let(::baseName) ?: "알 수 없음"
-    Sender(title, Modifier.weight(1f), compact = true)
+    Sender(title, event.senders.app, Modifier.weight(1f), compact = true)
     Text(Instant.ofEpochMilli(event.time).atZone(ZoneId.systemDefault()).format(clock),
         fontSize = 13.sp, color = colors.onSurfaceVariant)
     Text(if (event.blocked) "차단" else "허용",

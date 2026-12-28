@@ -116,4 +116,26 @@ class DashboardTest {
         onNodeWithContentDescription("Jira 차단").assertIsOn()
         Unit
     }
+
+    @Test fun addChannelFromHistoryAndManageIt() = with(ui) {
+        val store = (activity.application as FilterApp).store
+        runOnIdle {
+            store.record(Event(1000, Senders(listOf("Example"), false, "test", channel = "#team"), Verdict.KEEP))
+        }
+        onNodeWithText("Slack · #team").performScrollTo().performClick()
+        onNodeWithText("#team 차단하기").performClick()
+        onNodeWithText("저장").performClick()
+        runOnIdle { assertTrue(store.channels == mapOf("#team" to true)) }
+        onNodeWithContentDescription("더보기").performClick()
+        onNodeWithText("Slack 채널 차단").performClick()
+        onNode(hasSetTextAction()).performTextInput("Team")
+        onNodeWithText("저장").assertIsNotEnabled()
+        onNodeWithText("삭제").performClick()
+        onNode(hasSetTextAction()).performTextReplacement("Build")
+        onNodeWithText("추가").performClick()
+        onNodeWithText("#build").assertIsDisplayed()
+        onNodeWithContentDescription("#build 차단").assertIsOn().performClick().assertIsOff()
+        onNodeWithText("저장").performClick()
+        runOnIdle { assertTrue(FilterStore(activity).channels == mapOf("#build" to false)) }
+    }
 }

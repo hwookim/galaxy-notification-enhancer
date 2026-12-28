@@ -113,7 +113,7 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
             if (sbn.packageName != SourceApp.SLACK.packageName || sbn.key == removed ||
                 SenderExtractor.isSummary(sbn.notification)) continue
             val senders = SenderExtractor.read(sbn.notification, if (store.enabled) store.groups else emptySet())
-            val verdict = decide(store.enabled, store.rules, senders, sbn.isClearable)
+            val verdict = store.verdict(senders, sbn.isClearable)
             val rule = reminderFor(senders, verdict, rules) ?: continue
             pending[sbn.key] = rule
             targets[sbn.key] = sbn.notification.contentIntent

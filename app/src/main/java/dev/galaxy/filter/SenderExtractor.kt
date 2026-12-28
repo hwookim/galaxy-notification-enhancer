@@ -26,10 +26,13 @@ object SenderExtractor {
                 it.senderPerson?.name?.toString()?.trim()?.takeIf(String::isNotEmpty)
             }
             val incomplete = raw.isEmpty() || names.size != raw.size
-            val groupOnly = !incomplete && groups.isNotEmpty() &&
-                extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) &&
+            val group = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)
+            // Never infer a channel from message text, sender names or a DM title.
+            val channel = if (group) extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
+                ?.toString()?.trim()?.takeIf { it.startsWith("#") }?.let(::channelName) else null
+            val groupOnly = !incomplete && groups.isNotEmpty() && group &&
                 messages.all { onlyRegisteredGroup(it.text, groups) }
-            Senders(names.distinctBy { it.lowercase() }, incomplete, "MessagingStyle · ${raw.size}건", groupOnly)
+            Senders(names.distinctBy { it.lowercase() }, incomplete, "MessagingStyle · ${raw.size}건", groupOnly, channel = channel)
         } catch (_: RuntimeException) {
             Senders(emptyList(), true, "형식 오류")
         }

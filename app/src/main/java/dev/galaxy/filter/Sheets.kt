@@ -59,7 +59,7 @@ fun EditSheet(store: FilterStore, rule: Rule?, initialApp: SourceApp, close: () 
 }
 
 @Composable
-fun DetailSheet(store: FilterStore, event: Event, close: () -> Unit, repeatFor: (String) -> Unit) {
+fun DetailSheet(store: FilterStore, event: Event, close: () -> Unit, manageChannel: (String) -> Unit, repeatFor: (String) -> Unit) {
     val names = event.senders.names
     val time = Instant.ofEpochMilli(event.time).atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("MM.dd HH:mm:ss"))
@@ -71,6 +71,11 @@ fun DetailSheet(store: FilterStore, event: Event, close: () -> Unit, repeatFor: 
     }, close) {
         Text("${event.senders.app.label} · $time · $status")
         Text("${event.senders.source} · ${event.verdict.label}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        event.senders.channel?.let { channel ->
+            TextButton({ manageChannel(channel) }) {
+                Text(if (channel in store.channels) "$channel 차단 설정" else "$channel 차단하기")
+            }
+        }
         names.forEach { name ->
             val old = senderRule(store.rules, name, event.senders.app)
             if (names.size > 1) Text(name, fontWeight = FontWeight.Bold)
@@ -120,6 +125,42 @@ fun GroupSheet(store: FilterStore, close: () -> Unit) {
         Action("저장", input.isBlank() || valid) {
             store.saveGroups(if (handle != null) names + handle else names)
             close()
+        }
+    }
+}
+
+@Composable
+fun ChannelSheet(saved: Map<String, Boolean>, selected: String?, close: () -> Unit,
+                 save: (Map<String, Boolean>) -> Unit) {
+    var rules by remember { mutableStateOf(saved) }
+    var input by remember { mutableStateOf(selected?.takeUnless { it in saved }.orEmpty()) }
+    val channel = channelName(input)
+    val valid = channel != null && channel !in rules
+    Sheet("Slack 채널 차단", close) {
+        Text("모든 워크스페이스에서 같은 이름의 채널을 차단합니다. 개인 멘션과 반복 알림도 포함됩니다.",
+            style = MaterialTheme.typography.bodyMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(input, { input = it }, Modifier.weight(1f), singleLine = true,
+                label = { Text("채널 이름") }, placeholder = { Text("#general") },
+                isError = input.isNotBlank() && !valid)
+            TextButton({
+                if (channel != null) rules = rules + (channel to true)
+                input = ""
+            }, enabled = valid) { Text("추가") }
+        }
+        if (input.isNotBlank() && !valid) {
+            Text(if (channel == null) "채널 이름을 확인하세요" else "이미 등록한 채널입니다",
+                color = MaterialTheme.colorScheme.error)
+        }
+        rules.keys.sortedBy { it != selected }.forEach { name ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.weight(1f))
+                RuleSwitch(Rule(name, rules.getValue(name))) { rules = rules + (name to it) }
+                TextButton({ rules = rules - name }) { Text("삭제") }
+            }
+        }
+        Action("저장", input.isBlank() || valid) {
+            save(if (channel == null) rules else rules + (channel to true))
         }
     }
 }

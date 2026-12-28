@@ -20,7 +20,7 @@ data class Event(val time: Long, val senders: Senders, val verdict: Verdict) {
     fun json(): JSONObject = JSONObject()
         .put("time", time).put("names", JSONArray(senders.names))
         .put("unknown", senders.incomplete).put("source", senders.source)
-        .put("app", senders.app.name).put("result", verdict.name)
+        .put("channel", senders.channel).put("app", senders.app.name).put("result", verdict.name)
 }
 
 // Versions before 0.4.0 only stored Slack data.
@@ -40,6 +40,19 @@ class FilterStore(context: Context) {
     var groups by mutableStateOf(prefs.getStringSet("groups", emptySet()).orEmpty().toSet())
         private set
 
+    var channels by mutableStateOf(JSONObject(prefs.getString("channels", null) ?: "{}").let { data ->
+        data.keys().asSequence().associateWith { data.getBoolean(it) }
+    })
+        private set
+
+    fun saveChannels(rules: Map<String, Boolean>) {
+        channels = rules.toMap()
+        prefs.edit().putString("channels", JSONObject(channels).toString()).apply()
+    }
+
+    fun verdict(senders: Senders, clearable: Boolean) =
+        decide(enabled, rules, senders, clearable, channels)
+
     fun saveGroups(names: Set<String>) {
         groups = names.mapNotNull(::groupHandle).toSet()
         prefs.edit().putStringSet("groups", groups).apply()
@@ -50,7 +63,8 @@ class FilterStore(context: Context) {
         val names = it.getJSONArray("names")
         Event(it.getLong("time"), Senders(List(names.length()) { i -> names.getString(i) },
             it.getBoolean("unknown"), it.getString("source"),
-            it.getString("result") == Verdict.GROUP.name, it.app()), Verdict.valueOf(it.getString("result")))
+            it.getString("result") == Verdict.GROUP.name, it.app(),
+            it.optString("channel").takeIf(String::isNotEmpty)), Verdict.valueOf(it.getString("result")))
     })
         private set
     private var day by mutableStateOf(prefs.getString("day", ""))

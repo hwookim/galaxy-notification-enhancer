@@ -83,6 +83,7 @@ private sealed interface Panel {
     data object Access : Panel
     data object Clear : Panel
     data class Repeat(val name: String? = null) : Panel
+    data class Channels(val channel: String? = null) : Panel
     data object Groups : Panel
     data object Theme : Panel
 }
@@ -117,6 +118,7 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
                     IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "더보기") }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem({ Text("Slack 반복 알림") }, { menu = false; panel = Panel.Repeat() })
+                        DropdownMenuItem({ Text("Slack 채널 차단") }, { menu = false; panel = Panel.Channels() })
                         DropdownMenuItem({ Text("그룹 멘션") }, { menu = false; panel = Panel.Groups })
                         DropdownMenuItem({ Text("화면 모드") }, { menu = false; panel = Panel.Theme })
                         DropdownMenuItem({ Text("알림 접근 설정") }, { menu = false; panel = Panel.Access })
@@ -172,7 +174,13 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
     val close = { panel = null }
     when (val current = panel) {
         is Panel.Edit -> EditSheet(store, current.rule, current.app, close)
-        is Panel.Detail -> DetailSheet(store, current.event, close) { panel = Panel.Repeat(it) }
+        is Panel.Detail -> DetailSheet(store, current.event, close,
+            { panel = Panel.Channels(it) }, { panel = Panel.Repeat(it) })
+        is Panel.Channels -> ChannelSheet(store.channels, current.channel, close) {
+            store.saveChannels(it)
+            reminders.refresh()
+            close()
+        }
         is Panel.Repeat -> ReminderSheet(reminders, access, current.name, settings, close)
         Panel.Groups -> GroupSheet(store, close)
         Panel.Theme -> Sheet("화면 모드", close) {
@@ -185,7 +193,7 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
         }
         Panel.Access -> Sheet("알림 접근 설정", close) {
             Text("기기의 모든 알림에 접근할 수 있는 권한입니다. Slack과 GitHub 발신인을 확인해 차단 대상 알림만 삭제 요청합니다. 소리나 진동이 먼저 발생할 수 있습니다.")
-            Text("본문은 저장하지 않습니다. 필터를 꺼도 최근 200건의 발신인과 판정은 기기에 남습니다. 감지를 중단하려면 권한을 해제하세요.")
+            Text("본문은 저장하지 않습니다. 필터를 꺼도 최근 200건의 발신인, Slack 채널명과 판정은 기기에 남습니다. 감지를 중단하려면 권한을 해제하세요.")
             Action("설정 열기") { close(); settings() }
         }
         Panel.Clear -> Sheet("전체 기록과 오늘 집계를 지울까요?", close) {

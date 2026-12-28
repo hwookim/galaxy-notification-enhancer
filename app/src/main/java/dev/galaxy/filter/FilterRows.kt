@@ -120,7 +120,7 @@ fun ListRow(index: Int, count: Int, click: (() -> Unit)? = null, content: @Compo
 }
 
 @Composable
-fun Sender(name: String, app: SourceApp, modifier: Modifier, compact: Boolean = false) {
+fun Sender(name: String, app: SourceApp, modifier: Modifier, compact: Boolean = false, channel: String? = null) {
     Row(modifier.heightIn(min = if (compact) 57.dp else 62.dp).padding(start = 17.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val logo = if (app == SourceApp.GITHUB) R.drawable.github else when (baseName(name).lowercase()) {
@@ -139,7 +139,8 @@ fun Sender(name: String, app: SourceApp, modifier: Modifier, compact: Boolean = 
         }
         Column {
             Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            Text(app.label, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(channel?.let { "${app.label} · $it" } ?: app.label, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -150,7 +151,7 @@ fun RowScope.EventRow(event: Event) {
     val names = event.senders.names
     val title = if (names.size > 1) "${names.first()} 외 ${names.size - 1}명"
         else names.firstOrNull()?.let(::baseName) ?: "알 수 없음"
-    Sender(title, event.senders.app, Modifier.weight(1f), compact = true)
+    Sender(title, event.senders.app, Modifier.weight(1f), compact = true, channel = event.senders.channel)
     Text(Instant.ofEpochMilli(event.time).atZone(ZoneId.systemDefault()).format(clock),
         fontSize = 13.sp, color = colors.onSurfaceVariant)
     Text(if (event.blocked) "차단" else "허용",

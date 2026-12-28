@@ -151,4 +151,42 @@ class NotificationTest {
             assertTrue(it.get().window.decorView.isShown)
         }
     }
+
+    @Test fun channelRulePersistsAndPreventsRepeating() {
+        val n = conversation("private")
+        n.extras.putCharSequence(Notification.EXTRA_CONVERSATION_TITLE, " #Team-공지 ")
+        val senders = SenderExtractor.read(n)
+        assertEquals("#team-공지", senders.channel)
+        val store = FilterStore(app)
+        store.saveChannels(mapOf("#team-공지" to true))
+        val verdict = store.verdict(senders, true)
+        assertEquals(Verdict.CHANNEL, verdict)
+        assertNull(reminderFor(senders, verdict, listOf(ReminderRule("Colleague", 1))))
+        store.record(Event(123, senders, verdict))
+        val reopened = FilterStore(app)
+        assertEquals(store.channels, reopened.channels)
+        assertEquals(store.events, reopened.events)
+        assertFalse(reopened.events.single().json().toString().contains("private"))
+        assertEquals(Verdict.UNKNOWN, store.verdict(senders.copy(incomplete = true), true))
+        assertEquals(Verdict.PROTECTED, store.verdict(senders, false))
+        assertEquals(Verdict.KEEP, store.verdict(senders.copy(app = SourceApp.GITHUB), true))
+        assertEquals(Verdict.KEEP, store.verdict(senders.copy(channel = "#team"), true))
+        store.toggle(false)
+        assertEquals(Verdict.OFF, store.verdict(senders, true))
+        store.toggle(true)
+        store.saveChannels(mapOf("#team-공지" to false))
+        assertEquals(Verdict.KEEP, store.verdict(senders, true))
+    }
+
+    @Test fun channelNeedsAnExplicitSingleGroupTitle() {
+        for (title in listOf(null, "team", "see #team", "#team #other", "##team", "#team: text")) {
+            val n = conversation("#team")
+            n.extras.putCharSequence(Notification.EXTRA_CONVERSATION_TITLE, title)
+            n.extras.putCharSequence(Notification.EXTRA_TITLE, "#team")
+            assertNull(SenderExtractor.read(n).channel)
+        }
+        val dm = conversation("#team", group = false)
+        dm.extras.putCharSequence(Notification.EXTRA_CONVERSATION_TITLE, "#team")
+        assertNull(SenderExtractor.read(dm).channel)
+    }
 }

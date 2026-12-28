@@ -29,7 +29,7 @@ class SlackListener : NotificationListenerService() {
             SourceApp.SLACK -> SenderExtractor.read(sbn.notification, if (store.enabled) store.groups else emptySet())
             SourceApp.GITHUB -> GitHubSender.read(sbn.notification)
         }
-        var verdict = decide(store.enabled, store.rules, senders, sbn.isClearable)
+        var verdict = store.verdict(senders, sbn.isClearable)
         if (verdict.blocked) {
             try {
                 cancelNotification(sbn.key)

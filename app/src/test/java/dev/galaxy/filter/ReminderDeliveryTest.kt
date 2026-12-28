@@ -1,0 +1,51 @@
+package dev.galaxy.filter
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.Person
+import android.os.Looper
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class ReminderDeliveryTest {
+    @Test fun activeSlackNotificationTriggersPrivateReminderAndCancelsOnRemoval() {
+        val app = RuntimeEnvironment.getApplication() as FilterApp
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val service = Robolectric.buildService(SlackListener::class.java).create()
+        val listener = service.get()
+        val manager = app.getSystemService(NotificationManager::class.java)
+        val rule = ReminderRule("Tester", 1)
+        app.reminders.update(null, rule)
+        assertEquals(listOf(rule), Reminders(app, app.store).rules)
+        val style = Notification.MessagingStyle(Person.Builder().setName("Me").build())
+            .addMessage("private text", 1L, Person.Builder().setName("Tester").build())
+        val n = Notification.Builder(app, "test").setStyle(style).build()
+        val key = shadowOf(listener).addActiveNotification("com.Slack", 7, n)
+        listener.onListenerConnected()
+        val main = shadowOf(Looper.getMainLooper())
+        main.idleFor(Duration.ofSeconds(59))
+        assertTrue(manager.activeNotifications.isEmpty())
+        main.idleFor(Duration.ofSeconds(2))
+        val alert = manager.activeNotifications.single().notification
+        assertEquals(REMINDER_CHANNEL, alert.channelId)
+        assertEquals(Notification.VISIBILITY_PRIVATE, alert.visibility)
+        assertFalse(alert.extras.toString().contains("private text"))
+        assertEquals("이번 반복 중지", alert.actions.single().title)
+        val original = listener.activeNotifications.single()
+        listener.cancelNotification(key)
+        listener.onNotificationRemoved(original)
+        main.idleFor(Duration.ofMinutes(2))
+        assertTrue(manager.activeNotifications.isEmpty())
+        service.destroy()
+    }
+}

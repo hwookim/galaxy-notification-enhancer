@@ -11,6 +11,7 @@ import java.time.LocalDate
 
 class FilterApp : Application() {
     val store by lazy { FilterStore(this) }
+    val reminders by lazy { Reminders(this, store) }
 }
 
 data class Event(val time: Long, val senders: Senders, val verdict: Verdict) {

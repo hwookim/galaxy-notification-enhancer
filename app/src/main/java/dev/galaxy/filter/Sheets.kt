@@ -59,7 +59,7 @@ fun EditSheet(store: FilterStore, rule: Rule?, initialApp: SourceApp, close: () 
 }
 
 @Composable
-fun DetailSheet(store: FilterStore, event: Event, close: () -> Unit) {
+fun DetailSheet(store: FilterStore, event: Event, close: () -> Unit, repeatFor: (String) -> Unit) {
     val names = event.senders.names
     val time = Instant.ofEpochMilli(event.time).atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("MM.dd HH:mm:ss"))
@@ -81,6 +81,9 @@ fun DetailSheet(store: FilterStore, event: Event, close: () -> Unit) {
             }) {
                 store.update(old, old?.copy(enabled = !old.enabled) ?: Rule(name, app = event.senders.app))
                 close()
+            }
+            if (event.senders.app == SourceApp.SLACK) {
+                TextButton({ repeatFor(name) }) { Text("반복 알림 설정") }
             }
         }
     }

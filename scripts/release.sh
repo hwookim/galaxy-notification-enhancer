@@ -13,7 +13,7 @@ existing=$(git ls-remote origin "refs/tags/$tag" "refs/heads/apk-$tag")
 if [[ -n $existing ]]; then echo "Already exists: $tag" >&2; exit 1; fi
 ./gradlew --max-workers=4 testDebugUnitTest testReleaseUnitTest lintRelease assembleRelease
 out=app/build/outputs/apk/release
-file="Galaxy-Notification-Filter-$tag.apk"
+file="Galaxy-Notification-Enhancer-$tag.apk"
 "$tools/apksigner" sign --ks "$KEYSTORE" --ks-key-alias galaxy --ks-pass "file:$PASSWORD_FILE" \
     --out "$out/$file" "$out/app-release-unsigned.apk"
 cert=f1dce7c3605c84a39be365d50f6ab5f0a7af8c07c752cc04b463e61ca61b595d
@@ -40,7 +40,7 @@ jobs:
           GH_TOKEN: \${{ github.token }}
         run: |
           echo "$sha  $file" | sha256sum -c -
-          gh release create "$tag" "$file" --repo hwookim/galaxy-notification-filter --target "$target" --prerelease --title "Galaxy Notification Filter $tag" --notes-file notes.md
+          gh release create "$tag" "$file" --repo hwookim/galaxy-notification-filter --target "$target" --prerelease --title "Galaxy Notification Enhancer $tag" --notes-file notes.md
 YAML
 workflow=$(git hash-object -w "$out/publish.yml")
 binary=$(git hash-object -w "$out/$file")

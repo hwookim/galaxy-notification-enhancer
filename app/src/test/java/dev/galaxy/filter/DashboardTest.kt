@@ -15,6 +15,25 @@ import org.robolectric.annotation.GraphicsMode
 class DashboardTest {
     @get:org.junit.Rule val ui = createAndroidComposeRule<MainActivity>()
 
+    @Test fun registerFromRecentSlackAndChangeInterval() = with(ui) {
+        val app = activity.application as FilterApp
+        runOnIdle {
+            app.store.record(Event(1000, Senders(listOf("Example"), false, "test"), Verdict.KEEP))
+        }
+        onNodeWithText("Example").performScrollTo().performClick()
+        onNodeWithText("반복 알림 설정").performClick()
+        onAllNodes(hasSetTextAction())[0].assertTextContains("Example")
+        onAllNodes(hasSetTextAction())[1].performTextReplacement("0")
+        onNodeWithText("반복 알림 추가").assertIsNotEnabled()
+        onAllNodes(hasSetTextAction())[1].performTextReplacement("3")
+        onNodeWithText("반복 알림 추가").performScrollTo().performClick()
+        runOnIdle { assertTrue(app.reminders.rules.single() == ReminderRule("Example", 3)) }
+        onNodeWithText("Slack 반복 알림 · ", substring = true).performClick()
+        onNodeWithText("Example · 3분마다").performClick()
+        onNodeWithText("반복 알림 삭제").performScrollTo().performClick()
+        runOnIdle { assertTrue(app.reminders.rules.isEmpty()) }
+    }
+
     @Test fun permissionAndTheme() = with(ui) {
         onNodeWithText("알림 접근 필요").performClick()
         onNodeWithText("설정 열기").assertIsDisplayed()

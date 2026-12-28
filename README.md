@@ -1,16 +1,27 @@
-# Galaxy Notification Filter
+# Galaxy Notification Enhancer
 
-Android 11 이상에서 Slack(`com.Slack`)과 GitHub(`com.github.android`) 앱의 알림을 발신인별로 거릅니다. Kotlin과 Jetpack Compose로 작성했습니다. 전체 필터와 Slack의 GitHub, Linear 규칙은 기본으로 켜져 있습니다. GitHub 앱의 차단 목록은 비어 있습니다. 실기기에서 Slack과 GitHub 알림 형식과 동작을 확인해야 하는 테스트 버전입니다.
+Android 11 이상에서 Slack(`com.Slack`)과 GitHub(`com.github.android`) 앱의 알림을 발신인별로 거르고, 지정한 사람의 Slack 알림을 반복해서 알려줍니다. Kotlin과 Jetpack Compose로 작성했습니다. 전체 필터와 Slack의 GitHub, Linear 규칙은 기본으로 켜져 있습니다. GitHub 앱의 차단 목록은 비어 있습니다. 실기기에서 Slack과 GitHub 알림 형식과 동작을 확인해야 하는 테스트 버전입니다.
 
 ## Galaxy에서 설치하기
 
-1. Galaxy에서 [v0.4.0 릴리스 APK](https://github.com/hwookim/galaxy-notification-filter/releases/download/v0.4.0/Galaxy-Notification-Filter-v0.4.0.apk)를 내려받아 엽니다. Play 프로텍트가 설치를 차단하면 설치를 중단하세요. 개발자 서명은 Google의 안전성 심사를 의미하지 않습니다.
-2. 처음 실행하면 **알림 접근 필요 → 설정 열기**에서 Galaxy Notification Filter를 허용합니다. 이미 v0.1.1~v0.3.1 릴리스가 설치돼 있다면 삭제하지 않고 업데이트하세요.
+1. Galaxy에서 [v0.5.0 릴리스 APK](https://github.com/hwookim/galaxy-notification-filter/releases/download/v0.5.0/Galaxy-Notification-Enhancer-v0.5.0.apk)를 내려받아 엽니다. Play 프로텍트가 설치를 차단하면 설치를 중단하세요. 개발자 서명은 Google의 안전성 심사를 의미하지 않습니다.
+2. 처음 실행하면 **알림 접근 필요 → 설정 열기**에서 Galaxy Notification Enhancer를 허용합니다. 이미 v0.1.1~v0.4.0 릴리스가 설치돼 있다면 삭제하지 않고 업데이트하세요.
 3. 홈 상단에서 필터링을 켜거나 끕니다. **차단 목록**의 +로 이름을 추가하고, 이름을 눌러 수정하거나 삭제합니다. 각 이름 옆 스위치로 해당 규칙만 끌 수 있습니다.
 4. **최근 알림**에서 알림을 눌러 상세 정보와 발신인별 차단 메뉴를 확인합니다. **전체 보기**에서 날짜별 기록을 확인하거나 허용·차단으로 필터링합니다. 기록 화면의 **⋮ → 기록 삭제**는 오늘 집계도 초기화합니다.
 5. **⋮ → 화면 모드**에서 시스템 설정, 라이트 모드, 다크 모드를 선택합니다. 필터를 끄면 삭제 요청만 중단됩니다. 감지까지 중단하려면 **⋮ → 알림 접근 설정**에서 권한을 해제합니다.
 
 릴리스 APK와 디버그 APK는 서명이 다릅니다. 각 GitHub 호스팅 실행에서 디버그 서명 키가 달라질 수 있습니다. 서명이 다르면 이전 앱을 제거해야 설치되며 로컬 규칙과 기록도 사라집니다.
+
+## Slack 반복 알림
+
+1. **⋮ → Slack 반복 알림**을 열거나 최근 Slack 알림을 눌러 **반복 알림 설정**을 선택합니다. 앱의 알림 접근과 알림 표시를 모두 허용합니다.
+2. Slack 알림에 표시되는 정확한 이름과 반복 간격(1~60분, 기본 5분)을 입력하고 **반복 알림 추가**를 누릅니다. 실명은 기기에서만 설정합니다. 등록한 이름을 누르면 간격을 수정하거나 삭제할 수 있습니다.
+3. **테스트 알림**을 눌러 소리와 진동을 확인합니다. **소리·진동 설정**에서 반복 알림 채널을 조정할 수 있습니다. Android 12 이상은 **정확한 알람 허용**을 선택하면 지연을 줄일 수 있습니다. 절전 모드와 시스템의 유휴 상태 알람 제한으로 간격이 길어질 수 있고 방해금지·무음 모드에서는 소리가 나지 않을 수 있습니다. 중요한 연락은 실제 잠금 상태에서 먼저 테스트하세요.
+4. Slack 원본을 지우면 해당 반복이 멈춥니다. 원본을 유지하려면 반복 알림의 **이번 반복 중지**를 누릅니다. 이 중지 상태는 해당 알림이 사라지거나 서비스가 재시작될 때까지 메모리에만 유지됩니다. 반복 알림 자체를 밀어 지우면 다음 주기에 다시 울립니다.
+
+Slack의 읽음 여부를 직접 조회하지 않습니다. 지정한 이름이 있는 Slack 원본 알림이 폰에 남아 있는 동안 반복합니다. PC에서 읽어도 원본이 남으면 계속 울리며, Slack이 폰으로 알림을 보내지 않으면 작동하지 않습니다. 원본이 제공한 열기 동작이 있으면 반복 알림에서도 그 동작으로 이동합니다. DM과 채널에 모두 적용되며 같은 표시 이름은 구별할 수 없습니다.
+
+반복 기능은 기본으로 꺼져 있고 전체 필터링 스위치와 독립적으로 동작합니다. 차단된 알림, 발신인 식별 실패, 그룹 요약 및 GitHub 앱 알림은 반복하지 않습니다. 한 알림에 여러 대상이 있으면 가장 짧은 간격을 적용합니다.
 
 ## GitHub 앱 알림
 
@@ -29,12 +40,12 @@ GitHub 알림 제목이 `@계정 wrote a review comment on your pull request`처
 
 ## 개인정보 처리 방침과 권한 사용 목적
 
-알림 접근 권한은 기기에 게시된 Slack 및 GitHub 알림의 발신인을 확인하고 차단 규칙에 해당하는 알림을 제거하기 위해 사용합니다. 외부 전송이나 제3자 제공은 없습니다. 앱 데이터를 지우거나 앱을 삭제하면 규칙과 기록도 삭제됩니다. 권한 해제는 기존 기록을 삭제하지 않습니다.
+알림 접근 권한은 기기에 게시된 Slack 및 GitHub 알림의 발신인을 확인하고 차단 규칙에 해당하는 알림을 제거하고 지정한 Slack 알림이 남아 있는지 확인하기 위해 사용합니다. 반복 알림에는 발신인 이름만 표시하며 본문은 포함하지 않습니다. 외부 전송이나 제3자 제공은 없습니다. 앱 데이터를 지우거나 앱을 삭제하면 규칙과 기록도 삭제됩니다. 권한 해제는 기존 기록을 삭제하지 않습니다.
 
 - Slack 알림의 `EXTRA_MESSAGES` 배열에서 각 메시지의 `senderPerson.name`을 읽습니다. 제목, 본문, 대화방 이름에서 발신인을 추측하지 않습니다. Slack이 구조화된 이름을 제공하지 않으면 차단할 수 없습니다.
 - 앞뒤 공백과 대소문자를 무시하고 전체 이름을 비교합니다. 끝의 (봇)과 (Bot)은 기본 이름으로도 비교합니다. 예를 들어 GitHub 규칙으로 GitHub(봇)을 차단합니다. 별도 봇 규칙이 있으면 비활성화 상태까지 우선 적용합니다. 그룹 요약은 기록에서 제외합니다. 같은 표시 이름은 구분할 수 없습니다. 발신인 규칙은 확인된 모든 발신인이 활성 규칙과 일치하고 삭제 가능한 경우에만 해당 알림 키의 삭제를 요청합니다. 그룹 요약과 일부라도 발신인 식별에 실패한 알림은 남깁니다.
 - Android가 게시한 후 처리하므로 소리, 진동, 팝업이 먼저 발생할 수 있습니다. 기록과 오늘 집계는 삭제 요청 기준이며 동일 알림의 갱신도 별도 이벤트가 될 수 있습니다. 무음 처리나 대체 알림 발송은 하지 않습니다.
-- 서버, Slack 및 GitHub API, 로그인, 인터넷 권한을 사용하지 않습니다. PC와 Slack 설정을 변경하지 않습니다. 기기 내부 SharedPreferences에 규칙, 설정, 오늘 집계, 최근 200건의 시각·앱·발신인·식별 상태·형식·판정만 저장합니다. 알림 제목 원문과 메시지 본문은 저장하지 않습니다.
+- 서버, Slack 및 GitHub API, 로그인, 인터넷 권한을 사용하지 않습니다. PC와 Slack 설정을 변경하지 않습니다. 기기 내부 SharedPreferences에 규칙, 설정, 오늘 집계, 최근 200건의 시각·앱·발신인·식별 상태·형식·판정만 저장합니다. 반복 설정에는 표시 이름, 분 단위 간격, 사용 여부만 저장합니다. 알림 제목 원문과 메시지 본문은 저장하지 않습니다.
 
 ## 실기기 확인 순서
 
@@ -72,6 +83,6 @@ APK 경로는 `app/build/outputs/apk/debug/app-debug.apk`입니다. 정책은 JU
 ./gradlew testReleaseUnitTest assembleRelease lintRelease
 tools="$ANDROID_HOME/build-tools/34.0.0"
 "$tools/apksigner" sign --ks "$KEYSTORE" --ks-key-alias galaxy --ks-pass "file:$PASSWORD_FILE" \
-  --out Galaxy-Notification-Filter.apk app/build/outputs/apk/release/app-release-unsigned.apk
-"$tools/apksigner" verify --print-certs Galaxy-Notification-Filter.apk
+  --out Galaxy-Notification-Enhancer.apk app/build/outputs/apk/release/app-release-unsigned.apk
+"$tools/apksigner" verify --print-certs Galaxy-Notification-Enhancer.apk
 ```

@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        (application as FilterApp).reminders.refresh()
         access = getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(this, SlackListener::class.java))
     }
@@ -53,7 +54,7 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = if (dark) Night else Day) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Dashboard((application as FilterApp).store, access, theme, {
+                    Dashboard((application as FilterApp).store, (application as FilterApp).reminders, access, theme, {
                         theme = it
                         prefs.edit().putString("theme", it).apply()
                     }) { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
@@ -81,12 +82,13 @@ private sealed interface Panel {
     data class Detail(val event: Event) : Panel
     data object Access : Panel
     data object Clear : Panel
+    data class Repeat(val name: String? = null) : Panel
     data object Groups : Panel
     data object Theme : Panel
 }
 
 @Composable
-private fun Dashboard(store: FilterStore, access: Boolean, theme: String,
+private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean, theme: String,
                       setTheme: (String) -> Unit, settings: () -> Unit) {
     var history by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableIntStateOf(0) }
@@ -109,11 +111,12 @@ private fun Dashboard(store: FilterStore, access: Boolean, theme: String,
                 if (history) IconButton({ history = false }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로")
                 } else Icon(Icons.Default.Notifications, null, Modifier.padding(end = 10.dp), tint = MaterialTheme.colorScheme.primary)
-                Text(if (history) "알림 기록" else "알림 필터", Modifier.weight(1f),
+                Text(if (history) "알림 기록" else "알림 관리", Modifier.weight(1f),
                     fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
                 Box {
                     IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "더보기") }
                     DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem({ Text("Slack 반복 알림") }, { menu = false; panel = Panel.Repeat() })
                         DropdownMenuItem({ Text("그룹 멘션") }, { menu = false; panel = Panel.Groups })
                         DropdownMenuItem({ Text("화면 모드") }, { menu = false; panel = Panel.Theme })
                         DropdownMenuItem({ Text("알림 접근 설정") }, { menu = false; panel = Panel.Access })
@@ -130,6 +133,17 @@ private fun Dashboard(store: FilterStore, access: Boolean, theme: String,
                 LazyColumn(state = homeState, contentPadding = PaddingValues(bottom = 24.dp)) {
                     item {
                         Master(store, access, today) { panel = Panel.Access }
+                        if (reminders.rules.isNotEmpty()) {
+                            val active = reminders.rules.count { it.enabled }
+                            val status = when {
+                                active == 0 -> "꺼짐"
+                                !access || !reminders.postAllowed -> "권한 필요"
+                                else -> "${active}명"
+                            }
+                            TextButton({ panel = Panel.Repeat() }, Modifier.fillMaxWidth()) {
+                                Text("Slack 반복 알림 · $status  〉")
+                            }
+                        }
                         Heading("차단 목록") {
                             IconButton({ panel = Panel.Edit(null, selected ?: SourceApp.SLACK) }) {
                                 Icon(Icons.Default.Add, "발신인 추가", tint = MaterialTheme.colorScheme.primary)
@@ -158,7 +172,8 @@ private fun Dashboard(store: FilterStore, access: Boolean, theme: String,
     val close = { panel = null }
     when (val current = panel) {
         is Panel.Edit -> EditSheet(store, current.rule, current.app, close)
-        is Panel.Detail -> DetailSheet(store, current.event, close)
+        is Panel.Detail -> DetailSheet(store, current.event, close) { panel = Panel.Repeat(it) }
+        is Panel.Repeat -> ReminderSheet(reminders, access, current.name, settings, close)
         Panel.Groups -> GroupSheet(store, close)
         Panel.Theme -> Sheet("화면 모드", close) {
             listOf("시스템 설정", "라이트 모드", "다크 모드").forEach {

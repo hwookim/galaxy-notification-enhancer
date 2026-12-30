@@ -4,7 +4,7 @@ Android 11 이상에서 최근에 받은 알림을 눌러 그 앱에만 적용�
 
 ## 설치와 첫 설정
 
-- [GitHub 테스트 릴리스](https://github.com/hwookim/galaxy-notification-filter/releases)에서 버전과 서명을 확인하세요. 아래의 모든 앱 분석 기능은 **v0.7.0부터** 사용할 수 있습니다. 이전 [v0.6.0 APK](https://github.com/hwookim/galaxy-notification-filter/releases/download/v0.6.0/Galaxy-Notification-Enhancer-v0.6.0.apk)는 Slack과 GitHub만 지원합니다.
+- [GitHub 테스트 릴리스](https://github.com/hwookim/galaxy-notification-enhancer/releases)에서 버전과 서명을 확인하세요. 아래의 모든 앱 분석 기능은 **v0.7.0부터** 사용할 수 있습니다. 이전 [v0.6.0 APK](https://github.com/hwookim/galaxy-notification-enhancer/releases/download/v0.6.0/Galaxy-Notification-Enhancer-v0.6.0.apk)는 Slack과 GitHub만 지원합니다.
 - 기존 서명과 동일한 릴리스 APK로 업데이트하면 규칙과 기록을 유지합니다. 디버그 APK는 서명이 다를 수 있습니다. 기존 앱을 삭제하면 설정과 기록도 사라집니다. Play 프로텍트가 설치를 차단하면 설치를 중단하세요.
 - v0.7.0의 디버그 APK는 별도 앱 **Notification Enhancer (테스트)**로 설치됩니다. 정식 패키지의 설정과 기록을 공유하지 않습니다. 두 버전이 같은 알림을 처리하지 않도록 테스트 중에는 기존 앱의 알림 접근을 잠시 해제하세요.
 - 새로 설치하면 차단할 발신인이 미리 등록되어 있지 않습니다. 이전 버전의 저장된 설정은 유지합니다.

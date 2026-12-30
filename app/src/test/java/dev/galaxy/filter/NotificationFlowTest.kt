@@ -131,7 +131,9 @@ class NotificationFlowTest {
         app.store.capture(true)
         app.store.saveRule(SampleRule(shop, "Shop",
             listOf(Condition(RuleField.TEXT, MatchMode.CONTAINS, "pickup")), RuleAction.REPEAT, minutes = 1))
-        val key = shadowOf(listener).addActiveNotification(shop, 7, notice())
+        val posted = StatusBarNotification(shop, shop, 7, null, 1000, 1,
+            0, notice(), Process.myUserHandle(), 1L)
+        val key = shadowOf(listener).addActiveNotification(posted)
         listener.onListenerConnected()
         val original = listener.activeNotifications.single()
         listener.onNotificationPosted(original)

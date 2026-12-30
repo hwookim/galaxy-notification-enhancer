@@ -5,6 +5,8 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.Person
 import android.os.Looper
+import android.os.Process
+import android.service.notification.StatusBarNotification
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,7 +32,9 @@ class ReminderDeliveryTest {
         val style = Notification.MessagingStyle(Person.Builder().setName("Me").build())
             .addMessage("private text", 1L, Person.Builder().setName("Tester").build())
         val n = Notification.Builder(app, "test").setStyle(style).build()
-        val key = shadowOf(listener).addActiveNotification("com.Slack", 7, n)
+        val posted = StatusBarNotification("com.Slack", "com.Slack", 7, null, 1000, 1,
+            0, n, Process.myUserHandle(), 1L)
+        val key = shadowOf(listener).addActiveNotification(posted)
         listener.onListenerConnected()
         val main = shadowOf(Looper.getMainLooper())
         main.idleFor(Duration.ofSeconds(59))

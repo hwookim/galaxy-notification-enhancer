@@ -1,5 +1,7 @@
 ## Android 앱 배포
 
+다음 릴리스부터 `app/build.gradle`의 release용 `app_name`을 `Notification Enhancer`로 설정한다. 프로젝트 이름은 `Galaxy Notification Enhancer`로 유지한다.
+
 사용자가 요청한 앱 변경을 마치면 매번 별도 확인 없이 기존 서명으로 GitHub 테스트 릴리스까지 게시한다. 사용자가 배포를 제외하거나 검토만 요청하면 그 지시를 따른다. 문서만 수정할 때는 새 APK가 필요 없다.
 
 1. app/build.gradle의 versionCode와 versionName을 올리고 README의 다운로드 링크와 변경된 사용법을 갱신한다. 작업 범위의 소스만 커밋한다.

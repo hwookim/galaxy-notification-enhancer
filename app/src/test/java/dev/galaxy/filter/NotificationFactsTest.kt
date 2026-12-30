@@ -101,6 +101,8 @@ class NotificationFactsTest {
     @Test fun skipOurOwnRemindersAndSummaryNotifications() {
         val n = builder().build()
         assertNull(read(n, app.packageName))
+        assertNull(read(n, "dev.galaxy.filter"))
+        assertNull(read(n, "dev.galaxy.filter.debug"))
         n.flags = n.flags or Notification.FLAG_GROUP_SUMMARY
         assertNull(read(n))
     }

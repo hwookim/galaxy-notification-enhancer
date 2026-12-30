@@ -29,7 +29,8 @@ private fun Context.labelFor(pkg: String): String = try {
 fun extractFacts(context: Context, sbn: StatusBarNotification, groups: Set<String>): NotificationFacts? {
     val pkg = sbn.packageName
     val n = sbn.notification
-    if (pkg.isNullOrBlank() || pkg == context.packageName || SenderExtractor.isSummary(n)) return null
+    if (pkg.isNullOrBlank() || pkg == context.packageName || pkg == "dev.galaxy.filter" ||
+        pkg == "dev.galaxy.filter.debug" || SenderExtractor.isSummary(n)) return null
     val app = SourceApp.entries.find { it.packageName == pkg } ?: SourceApp.OTHER
     val label = if (app == SourceApp.OTHER) context.labelFor(pkg) else app.label
     val values = linkedMapOf<RuleField, List<String>>()

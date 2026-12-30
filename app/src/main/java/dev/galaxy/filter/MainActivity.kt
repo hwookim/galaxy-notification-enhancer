@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+        else window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
         setContent {
             var theme by remember { mutableStateOf(prefs.getString("theme", null) ?: "시스템 설정") }

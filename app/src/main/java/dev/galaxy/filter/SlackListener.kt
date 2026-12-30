@@ -25,6 +25,7 @@ class SlackListener : NotificationListenerService() {
         if (!store.captureAll && sbn.packageName != SourceApp.SLACK.packageName &&
             sbn.packageName != SourceApp.GITHUB.packageName) return
         val facts = extractFacts(this, sbn, if (store.enabled) store.groups else emptySet()) ?: return
+        if (!store.captureAll && facts.profileSerial != null) return
         var verdict = store.evaluate(facts, sbn.isClearable, reminders.rules).verdict
         if (verdict.blocked) {
             try {

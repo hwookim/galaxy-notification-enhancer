@@ -26,6 +26,15 @@ class SampleRulesTest {
         assertFalse(allFromApp.matches(facts.copy(packageName = "org.other.chat")))
     }
 
+    @Test fun appRulesAreIsolatedByProfile() {
+        val other = facts.copy(profileSerial = 22L)
+        val specific = rule.copy(profileSerial = 22L)
+        assertFalse(rule.matches(other))
+        assertFalse(specific.matches(facts))
+        assertFalse(specific.sameCriteria(rule))
+        assertTrue(specific.matches(other))
+    }
+
     @Test fun exclusionsRequirePresentNonblankValuesAndNoHits() {
         val exclude = rule.copy(conditions = listOf(text.copy(mode = MatchMode.EXCLUDES, value = " ALERT ")))
         assertTrue(exclude.matches(facts))
@@ -76,7 +85,7 @@ class SampleRulesJsonTest {
     private val rule = SampleRule("org.example.chat", "채팅", listOf(condition), RuleAction.REPEAT, 3)
 
     @Test fun roundTripPreservesIdsAndDisabledRules() {
-        val rules = listOf(rule, SampleRule("org.example.calendar", "일정", emptyList(),
+        val rules = listOf(rule, rule.copy(profileSerial = 22L, id = "work"), SampleRule("org.example.calendar", "일정", emptyList(),
             RuleAction.ALLOW, enabled = false))
         assertEquals(rules, decodeRules(encodeRules(rules)))
     }

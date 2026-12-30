@@ -25,7 +25,8 @@ import androidx.compose.ui.unit.dp
 fun RuleComposer(store: FilterStore, reminders: Reminders, facts: NotificationFacts?,
                  existing: SampleRule?, close: () -> Unit) {
     val base = remember(facts, existing) {
-        existing ?: facts?.let { SampleRule(it.packageName, it.appLabel, emptyList(), RuleAction.BLOCK) }
+        existing ?: facts?.let { SampleRule(it.packageName, it.appLabel, emptyList(), RuleAction.BLOCK,
+            profileSerial = it.profileSerial) }
     } ?: return
     val candidates = remember(base, facts) {
         facts?.values ?: base.conditions.associate { it.field to listOf(it.value) }
@@ -35,6 +36,7 @@ fun RuleComposer(store: FilterStore, reminders: Reminders, facts: NotificationFa
             base.conditions.forEach { put(it.field, it) }
         }
     }
+    val candidateIndexes = remember(base) { mutableStateMapOf<RuleField, Int>() }
     var appOnly by remember(base) { mutableStateOf(existing?.conditions?.isEmpty() == true) }
     var action by remember(base) { mutableStateOf(base.action) }
     var minutes by remember(base) { mutableStateOf(base.minutes.toString()) }
@@ -65,7 +67,8 @@ fun RuleComposer(store: FilterStore, reminders: Reminders, facts: NotificationFa
             for (field in RuleField.entries) {
                 val values = candidates[field] ?: continue
                 key(field) {
-                    ConditionPicker(field, values, selected[field]) {
+                    ConditionPicker(field, values, selected[field], candidateIndexes[field] ?: 0,
+                        { candidateIndexes[field] = it }) {
                         if (it == null) selected.remove(field) else selected[field] = it
                     }
                 }
@@ -125,15 +128,14 @@ fun RuleComposer(store: FilterStore, reminders: Reminders, facts: NotificationFa
 
 @Composable
 private fun ConditionPicker(field: RuleField, values: List<String>, selected: Condition?,
-                            change: (Condition?) -> Unit) {
-    var index by remember(values) { mutableIntStateOf(0) }
+                            index: Int, selectIndex: (Int) -> Unit, change: (Condition?) -> Unit) {
     var expanded by remember(values) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(field.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         values.forEachIndexed { i, value ->
             if (expanded || i < 3 || i == index) {
                 Choice("candidate-${field.name}-$i", selected != null && i == index, { checked ->
-                    index = i
+                    selectIndex(i)
                     change(when {
                         !checked -> null
                         value.length > 500 -> Condition(field, MatchMode.CONTAINS, "")

@@ -16,12 +16,12 @@ import org.robolectric.annotation.GraphicsMode
 class RuleComposerTest {
     @get:org.junit.Rule val ui = createAndroidComposeRule<MainActivity>()
 
-    private fun openRecent(): FilterStore {
+    private fun openRecent(lines: List<String> = listOf("Sale today")): FilterStore {
         val store = (ui.activity.application as FilterApp).store
         val senders = Senders(emptyList(), true, "test", app = SourceApp.OTHER)
         val facts = NotificationFacts("example.shop", "Shop", mapOf(
             RuleField.TITLE to listOf("Fresh offers"),
-            RuleField.TEXT to listOf("Sale today")
+            RuleField.TEXT to lines
         ), senders)
         ui.runOnIdle {
             store.capture(true)
@@ -63,6 +63,17 @@ class RuleComposerTest {
         onNodeWithText("규칙 삭제").performScrollTo().performClick()
         onNodeWithText("삭제").performClick()
         runOnIdle { assertTrue(store.sampleRules.isEmpty()) }
+    }
+
+    @Test fun restoreChosenCandidateWhenLeavingAppScope() = with(ui) {
+        openRecent(listOf("First item", "Second item"))
+        onNodeWithTag("candidate-TEXT-1").performScrollTo().performClick()
+        onNodeWithTag("app-only").performScrollTo().performClick()
+        onNodeWithTag("app-only").performScrollTo().performClick()
+        onNodeWithTag("candidate-TEXT-0").assertIsOff()
+        onNodeWithTag("candidate-TEXT-1").assertIsOn()
+        onNodeWithTag("value-TEXT").assertTextContains("Second item")
+        Unit
     }
 
     @Test fun requireExplicitAppScopeAndRejectDuplicateCriteria() = with(ui) {

@@ -10,7 +10,8 @@ data class NotificationFacts(
     val packageName: String,
     val appLabel: String,
     val values: Map<RuleField, List<String>>,
-    val senders: Senders
+    val senders: Senders,
+    val profileSerial: Long? = null
 )
 
 private const val MAX_ITEMS = 25
@@ -32,7 +33,19 @@ fun extractFacts(context: Context, sbn: StatusBarNotification, groups: Set<Strin
     if (pkg.isNullOrBlank() || pkg == context.packageName || pkg == "dev.galaxy.filter" ||
         pkg == "dev.galaxy.filter.debug" || SenderExtractor.isSummary(n)) return null
     val app = SourceApp.entries.find { it.packageName == pkg } ?: SourceApp.OTHER
+    val profile = if (sbn.user == android.os.Process.myUserHandle()) null else {
+        val serial = try {
+            context.getSystemService(android.os.UserManager::class.java).getSerialNumberForUser(sbn.user)
+        } catch (_: SecurityException) { return null }
+        if (serial < 0) return null
+        serial
+    }
     val label = if (app == SourceApp.OTHER) context.labelFor(pkg) else app.label
+    fun facts(values: Map<RuleField, List<String>>, senders: Senders): NotificationFacts {
+        if (profile == null) return NotificationFacts(pkg, label, values, senders)
+        return NotificationFacts(pkg, "$label · 다른 프로필", values,
+            senders.copy(app = SourceApp.OTHER, groupOnly = false, channel = null), profile)
+    }
     val values = linkedMapOf<RuleField, List<String>>()
 
     // Dropping part of a value or group would change exact and negative matches.
@@ -46,10 +59,10 @@ fun extractFacts(context: Context, sbn: StatusBarNotification, groups: Set<Strin
     add(RuleField.CATEGORY, n.category)
     val unknown = Senders(emptyList(), true, "형식 오류", app = app)
     try {
-        val extras = n.extras ?: return NotificationFacts(pkg, label, values, unknown)
+        val extras = n.extras ?: return facts(values, unknown)
         @Suppress("DEPRECATION")
         val raw = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
-        if (raw != null && raw.size > MAX_ITEMS) return NotificationFacts(pkg, label, values, unknown)
+        if (raw != null && raw.size > MAX_ITEMS) return facts(values, unknown)
         val senders = when (app) {
             SourceApp.GITHUB -> GitHubSender.read(n)
             SourceApp.SLACK -> SenderExtractor.read(n, groups)
@@ -72,8 +85,8 @@ fun extractFacts(context: Context, sbn: StatusBarNotification, groups: Set<Strin
             if (lines.isNullOrEmpty()) add(RuleField.TEXT, expanded(Notification.EXTRA_BIG_TEXT, Notification.EXTRA_TEXT))
             else if (lines.size <= MAX_ITEMS) add(RuleField.TEXT, *lines)
         }
-        return NotificationFacts(pkg, label, values, senders)
+        return facts(values, senders)
     } catch (_: RuntimeException) {
-        return NotificationFacts(pkg, label, emptyMap(), unknown)
+        return facts(emptyMap(), unknown)
     }
 }

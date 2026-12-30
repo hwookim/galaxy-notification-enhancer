@@ -26,14 +26,15 @@ data class SampleRule(
     val action: RuleAction,
     val minutes: Int = 5,
     val enabled: Boolean = true,
-    val id: String = UUID.randomUUID().toString()
+    val id: String = UUID.randomUUID().toString(),
+    val profileSerial: Long? = null
 )
 
 private fun SampleRule.valid() = packageName.isNotBlank() && id.isNotBlank() && minutes in 1..60 &&
-    conditions.all { it.value.isNotBlank() && it.value.length <= 500 }
+    (profileSerial == null || profileSerial >= 0) && conditions.all { it.value.isNotBlank() && it.value.length <= 500 }
 
 fun SampleRule.matches(facts: NotificationFacts): Boolean {
-    if (!enabled || packageName != facts.packageName || !valid()) return false
+    if (!enabled || packageName != facts.packageName || profileSerial != facts.profileSerial || !valid()) return false
     // MessagingStyle's latest text cannot be attributed to all senders in the notification.
     if (facts.senders.names.size > 1 && conditions.any { it.field == RuleField.TEXT } &&
         (action == RuleAction.BLOCK || conditions.any { it.field == RuleField.SENDER })) return false
@@ -59,11 +60,12 @@ fun SampleRule.matches(facts: NotificationFacts): Boolean {
 private fun SampleRule.criteria() = conditions.map { it.copy(value = it.value.trim().lowercase()) }.toSet()
 
 fun SampleRule.sameCriteria(other: SampleRule) =
-    packageName == other.packageName && criteria() == other.criteria()
+    packageName == other.packageName && profileSerial == other.profileSerial && criteria() == other.criteria()
 
 fun encodeRules(rules: List<SampleRule>): String = JSONArray(rules.map { rule ->
     JSONObject()
         .put("id", rule.id)
+        .put("profile", rule.profileSerial)
         .put("packageName", rule.packageName)
         .put("appLabel", rule.appLabel)
         .put("action", rule.action.name)
@@ -83,7 +85,7 @@ private fun JSONObject.readRule(): SampleRule {
     }
     return SampleRule(get("packageName") as String, get("appLabel") as String, conditions,
         RuleAction.valueOf(getString("action")), get("minutes") as Int, get("enabled") as Boolean,
-        get("id") as String)
+        get("id") as String, if (has("profile")) (get("profile") as Number).toLong() else null)
 }
 
 fun decodeRules(value: String?): List<SampleRule> {

@@ -27,7 +27,7 @@ class SlackListener : NotificationListenerService() {
             sbn.packageName != SourceApp.GITHUB.packageName) return
         val facts = extractFacts(this, sbn, if (store.enabled) store.groups else emptySet()) ?: return
         if (!store.captureAll && facts.profileSerial != null) return
-        val decision = store.evaluate(facts, sbn.isClearable, reminders.rules)
+        val decision = store.evaluate(facts, sbn.isClearable)
         val now = System.currentTimeMillis()
         var verdict = store.timing.apply(decision, sbn.key, now) { delay ->
             snoozeNotification(sbn.key, delay)

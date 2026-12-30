@@ -15,9 +15,15 @@
 
 ## Notification Enhancer 설치 (Android 11 이상)
 
-[v0.8.0 서명 APK 다운로드](https://github.com/hwookim/galaxy-notification-enhancer/releases/download/v0.8.0/Galaxy-Notification-Enhancer-v0.8.0.apk) · 기존 릴리스 사용자는 앱을 삭제하지 않고 업데이트하세요. GitHub Actions의 디버그 앱은 별도로 설치됩니다.
+[v0.9.0 서명 APK 다운로드](https://github.com/hwookim/galaxy-notification-enhancer/releases/download/v0.9.0/Galaxy-Notification-Enhancer-v0.9.0.apk) · 기존 릴리스 사용자는 앱을 삭제하지 않고 업데이트하세요. GitHub Actions의 디버그 앱은 별도로 설치됩니다.
 
-## 첫 규칙 만들기
+## 내 규칙
+
+기존 Slack 반복 알림, 채널 차단, 그룹 멘션, Slack·GitHub 발신인 차단은 업데이트 후 **내 규칙**에 자동으로 옮겨집니다. 사용 여부와 반복 간격도 유지됩니다.
+
+**내 규칙 → +**에서 Slack 또는 GitHub를 고르면 모든 앱 분석을 켜지 않고도 기본 규칙을 만들 수 있습니다. 예를 들어 Slack에서 **그룹 멘션**을 고르고 `@team`을 입력한 뒤 **차단**을 선택합니다. 알림 접근 권한은 필요합니다.
+
+## 최근 알림으로 조건 조합하기
 
 1. 홈에서 **모든 앱에서 규칙 만들기 → 동의하고 분석 켜기**를 누르고 Android 알림 접근을 허용하세요.
 2. **최근 알림**에서 분석을 켠 뒤 도착한 알림을 누르세요. 발신인, 대화방, 제목, 본문, 알림 채널 ID, 카테고리, 보조 텍스트 중 해당 알림에서 확인된 항목만 표시됩니다.

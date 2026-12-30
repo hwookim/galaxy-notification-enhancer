@@ -26,9 +26,9 @@ class ReminderDeliveryTest {
         val service = Robolectric.buildService(SlackListener::class.java).create()
         val listener = service.get()
         val manager = app.getSystemService(NotificationManager::class.java)
-        val rule = ReminderRule("Tester", 1)
-        app.reminders.update(null, rule)
-        assertEquals(listOf(rule), Reminders(app, app.store).rules)
+        app.getSharedPreferences("reminders", 0).edit().putString("rules",
+            """[{"name":"Tester","minutes":1,"enabled":true}]""").apply()
+        assertEquals(1, app.store.sampleRules.single().minutes)
         val style = Notification.MessagingStyle(Person.Builder().setName("Me").build())
             .addMessage("private text", 1L, Person.Builder().setName("Tester").build())
         val n = Notification.Builder(app, "test").setStyle(style).build()

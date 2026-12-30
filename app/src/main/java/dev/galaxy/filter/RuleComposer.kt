@@ -23,10 +23,10 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun RuleComposer(store: FilterStore, reminders: Reminders, facts: NotificationFacts?,
-                 existing: SampleRule?, close: () -> Unit) {
+                 existing: SampleRule?, close: () -> Unit, direct: Boolean = false, event: Event? = null) {
     val base = remember(facts, existing) {
         existing ?: facts?.let { SampleRule(it.packageName, it.appLabel, emptyList(), RuleAction.BLOCK,
-            profileSerial = it.profileSerial) }
+            profileSerial = it.profileSerial, direct = direct) }
     } ?: return
     val candidates = remember(base, facts) {
         facts?.values ?: base.conditions.associate { it.field to listOf(it.value) }
@@ -42,11 +42,20 @@ fun RuleComposer(store: FilterStore, reminders: Reminders, facts: NotificationFa
     var minutes by remember(base) { mutableStateOf(base.minutes.toString()) }
     var deleting by remember(base) { mutableStateOf(false) }
     val interval = if (action.timed) minutes.toIntOrNull() else base.minutes
-    val conditions = if (appOnly) emptyList() else RuleField.entries.mapNotNull { selected[it] }
+    val slack = base.packageName == SourceApp.SLACK.packageName
+    var field by remember(base) { mutableStateOf(base.conditions.firstOrNull()?.field
+        ?: candidates.keys.firstOrNull() ?: RuleField.SENDER) }
+    var value by remember(base, field) { mutableStateOf(candidates[field]?.firstOrNull().orEmpty()) }
+    val normalized = when (field) {
+        RuleField.CONVERSATION -> channelName(value)
+        RuleField.GROUP -> groupHandle(value)?.let { "@$it" }
+        else -> if (slack) value.trim() else githubHandle(value)
+    }
+    val conditions = if (base.direct) listOf(Condition(field, MatchMode.EXACT, normalized.orEmpty()))
+        else if (appOnly) emptyList() else RuleField.entries.mapNotNull { selected[it] }
         .map { it.copy(value = it.value.trim()) }
     val rule = base.copy(conditions = conditions, action = action, minutes = interval ?: 0)
-    val ready = (appOnly || conditions.isNotEmpty()) && conditions.all { it.value.length in 1..500 } &&
-        interval != null && interval in 1..60
+    val ready = rule.valid() && (appOnly || conditions.isNotEmpty())
     val duplicate = ready && store.sampleRules.any { it.id != base.id && it.sameCriteria(rule) }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -57,21 +66,54 @@ fun RuleComposer(store: FilterStore, reminders: Reminders, facts: NotificationFa
             if (base.appLabel != base.packageName) Text(base.packageName, style = type.bodySmall,
                 color = colors.onSurfaceVariant)
         }
-        Choice("app-only", appOnly, { appOnly = it }) { Text("이 앱의 모든 알림") }
-        if (!appOnly) {
-            Text(when {
-                candidates.isEmpty() -> "조건으로 쓸 정보가 없어요. 앱 전체를 선택하거나 다른 알림을 열어 주세요."
-                existing != null -> "선택한 조건을 모두 만족할 때 적용해요."
-                else -> "이 알림에서 조건을 골라 보세요. 선택한 조건을 모두 만족할 때 적용해요."
-            }, Modifier.fillMaxWidth(), style = type.bodyMedium)
-            for (field in RuleField.entries) {
-                val values = candidates[field] ?: continue
-                key(field) {
-                    ConditionPicker(field, values, selected[field], candidateIndexes[field] ?: 0,
-                        { candidateIndexes[field] = it }) {
-                        if (it == null) selected.remove(field) else selected[field] = it
+        if (event != null) {
+            val time = java.time.Instant.ofEpochMilli(event.time).atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("MM.dd HH:mm:ss"))
+            Hint("$time · ${event.senders.source} · ${event.verdict.label}")
+        }
+        if (base.direct) {
+            Hint("기본 규칙 · 모든 앱 분석을 꺼도 적용돼요.")
+            if (slack) Options(listOf(RuleField.SENDER, RuleField.CONVERSATION, RuleField.GROUP),
+                field, "field", { it.label }) { field = it }
+            candidates[field].orEmpty().takeIf { it.size > 1 }?.forEach { name ->
+                TextButton({ value = name }) { Text(name) }
+            }
+            OutlinedTextField(value, { value = it }, Modifier.fillMaxWidth().testTag("direct-value"),
+                label = { Text(if (slack) field.label else "GitHub 계정") },
+                singleLine = true, isError = value.isNotBlank() && normalized.isNullOrBlank())
+            when (field) {
+                RuleField.GROUP -> Hint("본인이 속한 @그룹을 입력하세요. 다른 멘션이 섞이면 적용하지 않아요.")
+                RuleField.CONVERSATION -> Hint("모든 워크스페이스에서 같은 #채널명에 적용해요.")
+                else -> Unit
+            }
+        } else {
+            Choice("app-only", appOnly, { appOnly = it }) { Text("이 앱의 모든 알림") }
+            if (!appOnly) {
+                Text(when {
+                    candidates.isEmpty() -> "조건으로 쓸 정보가 없어요. 앱 전체를 선택하거나 다른 알림을 열어 주세요."
+                    existing != null -> "선택한 조건을 모두 만족할 때 적용해요."
+                    else -> "이 알림에서 조건을 골라 보세요. 선택한 조건을 모두 만족할 때 적용해요."
+                }, Modifier.fillMaxWidth(), style = type.bodyMedium)
+                for (field in RuleField.entries) {
+                    val values = candidates[field] ?: continue
+                    key(field) {
+                        ConditionPicker(field, values, selected[field], candidateIndexes[field] ?: 0,
+                            { candidateIndexes[field] = it }) {
+                            if (it == null) selected.remove(field) else selected[field] = it
+                        }
                     }
                 }
+            }
+            if (slack && !appOnly && RuleField.GROUP !in candidates) {
+                val group = selected[RuleField.GROUP]
+                Choice("add-group", group != null, {
+                    if (it) selected[RuleField.GROUP] = Condition(RuleField.GROUP, MatchMode.EXACT, "")
+                    else selected.remove(RuleField.GROUP)
+                }) { Text("그룹 멘션") }
+                if (group != null) OutlinedTextField(group.value, {
+                    selected[RuleField.GROUP] = group.copy(value = it)
+                }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("그룹 핸들") },
+                    isError = groupHandle(group.value) == null)
             }
         }
         HorizontalDivider()
@@ -113,8 +155,11 @@ fun RuleComposer(store: FilterStore, reminders: Reminders, facts: NotificationFa
                 Text("${base.appLabel} · $result", fontWeight = FontWeight.Bold)
                 Text(summary, style = type.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis)
                 if (!base.enabled) Text("저장해도 규칙은 꺼진 상태로 유지돼요.", style = type.bodySmall)
-                if (facts != null) {
-                    val matches = rule.copy(enabled = true).matches(facts)
+                if (facts != null && facts.values.isNotEmpty()) {
+                    val matches = if (rule.directBlock && field == RuleField.SENDER)
+                        facts.senders.names.isNotEmpty() && !facts.senders.incomplete &&
+                            facts.senders.names.all { senderRule(listOf(Rule(value, app = facts.senders.app)), it, facts.senders.app) != null }
+                    else rule.copy(enabled = true).matches(facts)
                     Text(if (matches) "선택한 알림과 일치해요." else "선택한 알림과 일치하지 않아요.",
                         color = if (matches) colors.primary else colors.onSurfaceVariant, style = type.bodySmall)
                 }
@@ -141,6 +186,7 @@ private fun ConditionPicker(field: RuleField, values: List<String>, selected: Co
                             index: Int, selectIndex: (Int) -> Unit, change: (Condition?) -> Unit) {
     var expanded by remember(values) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (field == RuleField.GROUP) Hint("첫 멘션이 실제 사용자 그룹인지 확인하세요. 개인 이름과 구분할 수 없어요.")
         Text(field.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         values.forEachIndexed { i, value ->
             if (expanded || i < 3 || i == index) {
@@ -160,7 +206,7 @@ private fun ConditionPicker(field: RuleField, values: List<String>, selected: Co
             Text(if (expanded) "접기" else "전체 ${values.size}개 보기")
         }
         if (selected != null) {
-            Options(MatchMode.entries, selected.mode, "mode-${field.name}", { it.label }) {
+            if (field != RuleField.GROUP) Options(MatchMode.entries, selected.mode, "mode-${field.name}", { it.label }) {
                 change(selected.copy(mode = it))
             }
             OutlinedTextField(selected.value, {

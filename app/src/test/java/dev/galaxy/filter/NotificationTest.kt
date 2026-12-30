@@ -54,13 +54,13 @@ class NotificationTest {
 
     @Test fun preferencesSurviveReopeningWithoutBody() {
         val store = FilterStore(app)
-        store.update(null, Rule("GitHub"))
+        store.saveRule(directRule(SourceApp.SLACK, RuleField.SENDER, "GitHub"))
         val result = SenderExtractor.read(notification("GitHub"))
         val verdict = decide(true, store.rules, result, true)
         assertEquals(Verdict.BLOCK, verdict)
         store.record(Event(123, result, verdict))
         store.toggle(false)
-        store.update(null, Rule("Sender", false))
+        store.saveRule(directRule(SourceApp.SLACK, RuleField.SENDER, "Sender", enabled = false))
         val reopened = FilterStore(app)
         assertFalse(reopened.enabled)
         assertEquals(store.rules, reopened.rules)
@@ -76,7 +76,7 @@ class NotificationTest {
     @Test fun listenerIgnoresOtherPackagesAndHandlesSlack() {
         val service = Robolectric.buildService(SlackListener::class.java).create()
         val store = (app as FilterApp).store
-        store.update(null, Rule("Linear"))
+        store.saveRule(directRule(SourceApp.SLACK, RuleField.SENDER, "Linear"))
         fun post(pkg: String, name: String) {
             val sbn = StatusBarNotification(pkg, pkg, 1, null, 1000, 1,
                 0, notification(name), Process.myUserHandle(), 1L)
@@ -94,7 +94,7 @@ class NotificationTest {
     @Test fun summaryIsNotRecordedButUnknownNotificationsRemain() {
         val service = Robolectric.buildService(SlackListener::class.java).create()
         val store = (app as FilterApp).store
-        store.update(null, Rule("GitHub"))
+        store.saveRule(directRule(SourceApp.SLACK, RuleField.SENDER, "GitHub"))
         fun post(n: Notification) {
             service.get().onNotificationPosted(StatusBarNotification("com.Slack", "com.Slack",
                 1, null, 1000, 1, 0, n, Process.myUserHandle(), 1L))
@@ -125,7 +125,7 @@ class NotificationTest {
         val n = conversation("@team private", "@team review")
         val store = FilterStore(app)
         assertFalse(SenderExtractor.read(n, store.groups).groupOnly)
-        store.saveGroups(setOf("@Team"))
+        store.saveRule(directRule(SourceApp.SLACK, RuleField.GROUP, "@Team"))
         val result = SenderExtractor.read(n, FilterStore(app).groups)
         val verdict = decide(true, emptyList(), result, true)
         assertEquals(Verdict.GROUP, verdict)
@@ -161,10 +161,14 @@ class NotificationTest {
         val senders = SenderExtractor.read(n)
         assertEquals("#team-공지", senders.channel)
         val store = FilterStore(app)
-        store.saveChannels(mapOf("#team-공지" to true))
+        store.saveRule(directRule(SourceApp.SLACK, RuleField.CONVERSATION, "#team-공지"))
         val verdict = store.verdict(senders, true)
         assertEquals(Verdict.CHANNEL, verdict)
-        assertNull(reminderFor(senders, verdict, listOf(ReminderRule("Colleague", 1))))
+        val repeat = directRule(SourceApp.SLACK, RuleField.SENDER, "Colleague", RuleAction.REPEAT)
+        store.saveRule(repeat)
+        val facts = NotificationFacts("com.Slack", "Slack", mapOf(RuleField.SENDER to senders.names), senders)
+        assertNull(store.evaluate(facts, true).reminder)
+        store.deleteRule(repeat.id)
         store.record(Event(123, senders, verdict))
         val reopened = FilterStore(app)
         assertEquals(store.channels, reopened.channels)
@@ -177,7 +181,7 @@ class NotificationTest {
         store.toggle(false)
         assertEquals(Verdict.OFF, store.verdict(senders, true))
         store.toggle(true)
-        store.saveChannels(mapOf("#team-공지" to false))
+        store.saveRule(store.sampleRules.single().copy(enabled = false))
         assertEquals(Verdict.KEEP, store.verdict(senders, true))
     }
 

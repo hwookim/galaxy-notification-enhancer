@@ -55,13 +55,13 @@ class GitHubTest {
         val store = FilterStore(app)
         assertEquals(Rule(rule.name, false), store.rules.single())
         assertEquals(SourceApp.SLACK, store.events.single().senders.app)
-        store.update(null, rule)
-        assertEquals(listOf(Rule(rule.name, false), rule), FilterStore(app).rules)
+        store.saveRule(directRule(rule.app, RuleField.SENDER, rule.name))
+        assertEquals(listOf(rule, Rule(rule.name, false)), FilterStore(app).rules)
     }
 
     @Test fun listenerOnlyStoresActorAndApp() {
         val service = Robolectric.buildService(SlackListener::class.java).create()
-        app.store.update(null, rule)
+        app.store.saveRule(directRule(rule.app, RuleField.SENDER, rule.name))
         service.get().onNotificationPosted(StatusBarNotification("com.github.android", "com.github.android",
             2, null, 1000, 1, 0, notification(title), Process.myUserHandle(), 1L))
         val event = FilterStore(app).events.single()

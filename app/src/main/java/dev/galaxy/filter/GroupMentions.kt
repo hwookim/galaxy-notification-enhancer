@@ -14,13 +14,15 @@ private val leadingGroup = Regex(
     """^@([\p{L}\p{N}_-]+)(?=$|\s|[:,!])|^<!subteam\^[A-Z0-9]+\|@([\p{L}\p{N}_-]+)>"""
 )
 
-fun onlyRegisteredGroup(text: CharSequence?, groups: Set<String>): Boolean {
-    if (text.isNullOrBlank() || groups.isEmpty()) return false
+fun onlyRegisteredGroup(text: CharSequence?, groups: Set<String>): Boolean =
+    groups.isNotEmpty() && leadingHandle(text) in groups
+
+fun leadingHandle(text: CharSequence?): String? {
+    if (text.isNullOrBlank()) return null
     val body = text.toString().trimStart()
-    val match = leadingGroup.find(body) ?: return false
-    val name = groupHandle(match.groupValues[1].ifEmpty { match.groupValues[2] }) ?: return false
-    if (name !in groups) return false
+    val match = leadingGroup.find(body) ?: return null
+    val name = groupHandle(match.groupValues[1].ifEmpty { match.groupValues[2] }) ?: return null
     val rest = body.substring(match.range.last + 1)
-    return '@' !in rest && "<!" !in rest && '＠' !in rest &&
-        !body.trimEnd().endsWith("…") && !body.trimEnd().endsWith("...")
+    return name.takeIf { '@' !in rest && "<!" !in rest && '＠' !in rest &&
+        !body.trimEnd().endsWith("…") && !body.trimEnd().endsWith("...") }
 }

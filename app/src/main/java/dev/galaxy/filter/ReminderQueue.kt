@@ -1,7 +1,6 @@
 package dev.galaxy.filter
 
-data class ReminderRule(val name: String, val minutes: Int = 5, val enabled: Boolean = true,
-                        val sampleId: String? = null) {
+data class ReminderRule(val name: String, val minutes: Int = 5, val sampleId: String? = null) {
     init {
         require(name.isNotBlank() && minutes in 1..60)
     }
@@ -36,12 +35,4 @@ class ReminderQueue {
     fun silence(id: Int) {
         entries.values.find { it.id == id }?.due = Long.MAX_VALUE
     }
-}
-
-fun reminderFor(senders: Senders, verdict: Verdict, rules: List<ReminderRule>): ReminderRule? {
-    if (senders.app != SourceApp.SLACK || senders.incomplete || verdict.blocked || verdict == Verdict.ERROR)
-        return null
-    // A single Slack notification may contain messages from multiple contacts.
-    return rules.filter { rule -> rule.enabled && senders.names.any { matches(it, rule.name) } }
-        .minByOrNull { it.minutes }
 }

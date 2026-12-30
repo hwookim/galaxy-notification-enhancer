@@ -32,19 +32,6 @@ private val blue = Color(0xFF395BEC)
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 
 @Composable
-fun SourcePicker(selected: SourceApp?, includeAll: Boolean, select: (SourceApp?) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val apps = listOf(SourceApp.SLACK, SourceApp.GITHUB)
-        val options = if (includeAll) listOf(null) + apps else apps
-        options.forEach { app ->
-            FilterChip(selected == app, { select(app) }, {
-                Text(app?.label ?: "전체", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }, modifier = Modifier.weight(1f), shape = CircleShape)
-        }
-    }
-}
-
-@Composable
 private fun Track(checked: Boolean, large: Boolean = false) {
     val track = when {
         large -> Color.White.copy(alpha = if (checked) 1f else .35f)
@@ -81,14 +68,6 @@ fun Master(store: FilterStore, access: Boolean, today: LocalDate, settings: () -
         }
         if (access) Track(active, true) else Text("〉", color = Color.White)
     }
-}
-
-@Composable
-fun RuleSwitch(rule: Rule, toggle: (Boolean) -> Unit) {
-    Box(Modifier.padding(end = 10.dp).size(56.dp)
-        .semantics { contentDescription = "${rule.name} 차단" }
-        .toggleable(rule.enabled, role = Role.Switch, onValueChange = toggle),
-        contentAlignment = Alignment.Center) { Track(rule.enabled) }
 }
 
 @Composable
@@ -169,11 +148,15 @@ fun RowScope.EventRow(event: Event) {
 }
 
 @Composable
-fun RowScope.SampleRow(rule: SampleRule, canPost: Boolean, edit: () -> Unit, toggle: (Boolean) -> Unit) {
+fun RowScope.SampleRow(rule: SampleRule, canPost: Boolean, capture: Boolean, edit: () -> Unit, toggle: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.weight(1f).testTag("sample-rule-${rule.id}").clickable(onClick = edit)
         .padding(start = 16.dp, end = 6.dp, top = 13.dp, bottom = 13.dp)) {
-        val action = rule.description + if (rule.action == RuleAction.REPEAT && !canPost) " · 권한 필요" else ""
+        val action = rule.description + when {
+            !capture && !rule.direct -> " · 분석 중지"
+            rule.action == RuleAction.REPEAT && !canPost -> " · 권한 필요"
+            else -> ""
+        }
         Text("${rule.appLabel} · $action", fontWeight = FontWeight.SemiBold,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(rule.conditions.joinToString(" · ") { "${it.field.label} ${it.mode.label} ‘${it.value}’" }

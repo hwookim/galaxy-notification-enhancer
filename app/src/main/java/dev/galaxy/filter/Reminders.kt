@@ -10,8 +10,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import androidx.compose.runtime.*
-import org.json.JSONArray
-import org.json.JSONObject
 
 const val REMINDER_CHANNEL = "slack_reminders"
 private const val STOP = "dev.galaxy.filter.STOP"
@@ -26,7 +24,6 @@ class ReminderReceiver : BroadcastReceiver() {
 }
 
 class Reminders(private val app: FilterApp, private val store: FilterStore) {
-    private val prefs = app.getSharedPreferences("reminders", Context.MODE_PRIVATE)
     private val notifications = app.getSystemService(NotificationManager::class.java)
     private val alarms = app.getSystemService(AlarmManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
@@ -35,14 +32,6 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
         PendingIntent.FLAG_IMMUTABLE)
     private val queue = ReminderQueue()
     private var listener: SlackListener? = null
-    var rules by mutableStateOf(JSONArray(prefs.getString("rules", "[]")).let { rows ->
-        List(rows.length()) { i ->
-            val row = rows.getJSONObject(i)
-            ReminderRule(row.getString("name"), row.getInt("minutes"), row.getBoolean("enabled"))
-        }
-    })
-        private set
-
     var postAllowed by mutableStateOf(false)
         private set
     var exactAllowed by mutableStateOf(false)
@@ -55,18 +44,6 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
         notifications.createNotificationChannel(NotificationChannel(
             REMINDER_CHANNEL, "반복 알림", NotificationManager.IMPORTANCE_HIGH
         ).apply { enableVibration(true) })
-    }
-
-    fun update(old: ReminderRule?, new: ReminderRule?) {
-        val next = rules.toMutableList()
-        if (old != null) next.remove(old)
-        if (new != null) next.add(new)
-        rules = next
-        val data = JSONArray(next.map {
-            JSONObject().put("name", it.name).put("minutes", it.minutes).put("enabled", it.enabled)
-        })
-        prefs.edit().putString("rules", data.toString()).apply()
-        refresh()
     }
 
     fun connect(service: SlackListener) {
@@ -91,19 +68,17 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
         schedule()
     }
 
-    fun watches(pkg: String): Boolean =
-        (pkg == SourceApp.SLACK.packageName && rules.any { it.enabled }) ||
-            (store.captureAll && store.sampleRules.any {
-                it.enabled && it.action == RuleAction.REPEAT && it.packageName == pkg
-            })
+    private fun watchesRule(rule: SampleRule) =
+        (store.captureAll || rule.direct) && rule.enabled && rule.action == RuleAction.REPEAT
+
+    fun watches(pkg: String) = store.sampleRules.any { it.packageName == pkg && watchesRule(it) }
 
     // Check the live notifications again before every alert, including
     // after Doze or a delayed alarm. Never persist text, keys or PendingIntents.
     fun refresh(removed: String? = null) {
         postAllowed = canPost()
         exactAllowed = canScheduleExact()
-        val hasRules = rules.any { it.enabled } ||
-            (store.captureAll && store.sampleRules.any { it.enabled && it.action == RuleAction.REPEAT })
+        val hasRules = store.sampleRules.any(::watchesRule)
         val active = if (listener != null && hasRules && postAllowed) {
             try {
                 listener?.activeNotifications.orEmpty()
@@ -120,7 +95,7 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
         for (sbn in active) {
             if (sbn.key == removed || !watches(sbn.packageName)) continue
             val facts = extractFacts(app, sbn, if (store.enabled) store.groups else emptySet()) ?: continue
-            val rule = store.evaluate(facts, sbn.isClearable, rules).reminder ?: continue
+            val rule = store.evaluate(facts, sbn.isClearable).reminder ?: continue
             pending[sbn.key] = rule
             targets[sbn.key] = sbn.notification.contentIntent
         }
@@ -154,11 +129,7 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
             app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val builder = Notification.Builder(app, REMINDER_CHANNEL)
             .setSmallIcon(R.drawable.filter_bell)
-            .setContentTitle(when {
-                rule == null -> "반복 알림 테스트"
-                rule.sampleId != null -> rule.name
-                else -> "Slack · ${rule.name}"
-            })
+            .setContentTitle(rule?.name ?: "반복 알림 테스트")
             .setContentText(if (rule == null) "소리와 진동을 확인하세요." else "확인할 알림이 남아 있습니다.")
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setAutoCancel(true)

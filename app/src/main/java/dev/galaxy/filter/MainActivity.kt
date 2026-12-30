@@ -80,15 +80,12 @@ private val Night = darkColorScheme(
 )
 
 private sealed interface Panel {
-    data class Edit(val rule: Rule?, val app: SourceApp) : Panel
-    data class Detail(val event: Event) : Panel
-    data class ComposeRule(val facts: NotificationFacts? = null, val rule: SampleRule? = null) : Panel
+    data object New : Panel
+    data object About : Panel
+    data class ComposeRule(val facts: NotificationFacts? = null, val rule: SampleRule? = null, val direct: Boolean = false, val event: Event? = null) : Panel
     data object Capture : Panel
     data object Access : Panel
     data object Clear : Panel
-    data class Repeat(val name: String? = null) : Panel
-    data class Channels(val channel: String? = null) : Panel
-    data object Groups : Panel
     data object Theme : Panel
 }
 
@@ -97,7 +94,6 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
                       setTheme: (String) -> Unit, settings: () -> Unit) {
     var history by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableIntStateOf(0) }
-    var selected by rememberSaveable { mutableStateOf<SourceApp?>(null) }
     var menu by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf<Panel?>(null) }
     var today by remember { mutableStateOf(LocalDate.now()) }
@@ -109,9 +105,14 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
     }
     val homeState = rememberLazyListState()
     BackHandler(history) { history = false }
-    var showLegacy by rememberSaveable { mutableStateOf(false) }
     val details: (Event) -> Unit = { event ->
-        panel = event.facts?.let { Panel.ComposeRule(facts = it) } ?: Panel.Detail(event)
+        val sender = event.senders
+        val facts = event.facts ?: NotificationFacts(sender.app.packageName, sender.app.label,
+            buildMap {
+                if (sender.names.isNotEmpty()) put(RuleField.SENDER, sender.names)
+                sender.channel?.let { put(RuleField.CONVERSATION, listOf(it)) }
+            }, sender)
+        panel = Panel.ComposeRule(facts = facts, direct = event.facts == null, event = event)
     }
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 520.dp).fillMaxSize().padding(horizontal = 16.dp)) {
@@ -124,14 +125,10 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
                 Box {
                     IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "더보기") }
                     DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem({ Text("모든 앱 알림 분석") }, { menu = false; panel = Panel.Capture })
-                        if (!store.captureAll || reminders.rules.isNotEmpty())
-                            DropdownMenuItem({ Text("Slack 반복 알림") }, { menu = false; panel = Panel.Repeat() })
-                        if (!store.captureAll || store.channels.isNotEmpty())
-                            DropdownMenuItem({ Text("Slack 채널 차단") }, { menu = false; panel = Panel.Channels() })
-                        DropdownMenuItem({ Text("그룹 멘션") }, { menu = false; panel = Panel.Groups })
-                        DropdownMenuItem({ Text("화면 모드") }, { menu = false; panel = Panel.Theme })
+                        DropdownMenuItem({ Text("알림 분석 설정") }, { menu = false; panel = Panel.Capture })
                         DropdownMenuItem({ Text("알림 접근 설정") }, { menu = false; panel = Panel.Access })
+                        DropdownMenuItem({ Text("화면 모드") }, { menu = false; panel = Panel.Theme })
+                        DropdownMenuItem({ Text("앱 정보") }, { menu = false; panel = Panel.About })
                         if (history) DropdownMenuItem({ Text("기록 삭제") }, {
                             menu = false; panel = Panel.Clear
                         })
@@ -141,21 +138,9 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
             if (history) {
                 History(store.events, today, filter, { filter = it }, details)
             } else {
-                val rules = store.rules.filter { selected == null || it.app == selected }
                 LazyColumn(state = homeState, contentPadding = PaddingValues(bottom = 24.dp)) {
                     item {
                         Master(store, access, today) { panel = Panel.Access }
-                        if (reminders.rules.isNotEmpty()) {
-                            val active = reminders.rules.count { it.enabled }
-                            val status = when {
-                                active == 0 -> "꺼짐"
-                                !access || !reminders.postAllowed -> "권한 필요"
-                                else -> "${active}명"
-                            }
-                            TextButton({ panel = Panel.Repeat() }, Modifier.fillMaxWidth()) {
-                                Text("Slack 반복 알림 · $status  〉")
-                            }
-                        }
                         if (!store.captureAll) {
                             OutlinedButton({ panel = Panel.Capture }, Modifier.fillMaxWidth().padding(top = 10.dp)) {
                                 Text("모든 앱에서 규칙 만들기")
@@ -175,43 +160,19 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
                         Empty(if (access) "새 알림이 오면 여기에 표시돼요" else "알림 접근을 허용해 주세요")
                     }
                     eventRows(store.events.take(5), details)
-                    if (store.captureAll || store.sampleRules.isNotEmpty()) {
-                        item {
-                            Heading("내 규칙 · ${store.sampleRules.size}") {
-                                TextButton({ panel = Panel.Capture }) {
-                                    Text(if (store.captureAll) "분석 켜짐" else "분석 중지됨")
-                                }
-                            }
-                        }
-                        if (store.sampleRules.isEmpty()) item { Empty("최근 알림에서 첫 규칙을 만들어 보세요") }
-                        itemsIndexed(store.sampleRules, key = { _, rule -> rule.id }) { index, rule ->
-                            ListRow(index, store.sampleRules.size) {
-                                SampleRow(rule, reminders.postAllowed, { panel = Panel.ComposeRule(rule = rule) }) {
-                                    store.saveRule(rule.copy(enabled = it))
-                                }
+                    item {
+                        Heading("내 규칙 · ${store.sampleRules.size}") {
+                            IconButton({ panel = Panel.New }) {
+                                Icon(Icons.Default.Add, "규칙 추가", tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
-                    if (store.captureAll && store.rules.isNotEmpty()) item {
-                        TextButton({ showLegacy = !showLegacy }, Modifier.fillMaxWidth()) {
-                            Text("Slack · GitHub 발신인 차단 ${store.rules.size}개  " +
-                                if (showLegacy) "접기" else "보기")
-                        }
-                    }
-                    if (!store.captureAll || (showLegacy && store.rules.isNotEmpty())) {
-                        item {
-                            Heading("차단 목록") {
-                                IconButton({ panel = Panel.Edit(null, selected ?: SourceApp.SLACK) }) {
-                                    Icon(Icons.Default.Add, "발신인 추가", tint = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                            SourcePicker(selected, true) { selected = it }
-                        }
-                        if (rules.isEmpty()) item { Empty("등록된 발신인이 없습니다") }
-                        itemsIndexed(rules) { index, rule ->
-                            ListRow(index, rules.size) {
-                                Sender(rule.name, rule.app, Modifier.weight(1f).clickable { panel = Panel.Edit(rule, rule.app) })
-                                RuleSwitch(rule) { store.update(rule, rule.copy(enabled = it)) }
+                    if (store.sampleRules.isEmpty()) item { Empty("최근 알림이나 + 버튼으로 규칙을 추가하세요") }
+                    itemsIndexed(store.sampleRules, key = { _, rule -> rule.id }) { index, rule ->
+                        ListRow(index, store.sampleRules.size) {
+                            SampleRow(rule, reminders.postAllowed, store.captureAll,
+                                { panel = Panel.ComposeRule(rule = rule) }) {
+                                store.saveRule(rule.copy(enabled = it))
                             }
                         }
                     }
@@ -221,12 +182,12 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
     }
     val close = { panel = null }
     when (val current = panel) {
-        is Panel.ComposeRule -> RuleComposer(store, reminders, current.facts, current.rule, close)
-        Panel.Capture -> Sheet("모든 앱 알림 분석", close) {
+        is Panel.ComposeRule -> RuleComposer(store, reminders, current.facts, current.rule, close, current.direct, current.event)
+        Panel.Capture -> Sheet("알림 분석 설정", close) {
             Text("알림 접근을 허용하면 백그라운드에서 다른 앱의 알림을 읽고, 선택한 조건에 따라 삭제하거나 잠시 미루거나 반복해서 알려요.")
             Text("제목·본문 등 최근 50건의 조건 후보는 메모리에만 남아요. 민감한 내용이 포함될 수 있어요. 직접 저장한 규칙과 기존 Slack·GitHub 기록은 기기에 보관하며 외부로 보내지 않아요.")
             if (store.captureAll) {
-                Text("끄면 임시 내용을 지우고 내 규칙을 일시 중지해요. 기존 Slack·GitHub 설정은 유지돼요.")
+                Text("끄면 임시 내용을 지우고 알림 분석으로 만든 규칙을 중지해요. 직접 입력하거나 이전한 기본 규칙은 계속 적용돼요.")
                 Action("분석 끄기") { store.capture(false); close() }
             } else {
                 Action("동의하고 분석 켜기") {
@@ -236,15 +197,22 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
                 }
             }
         }
-        is Panel.Edit -> EditSheet(store, current.rule, current.app, close)
-        is Panel.Detail -> DetailSheet(store, current.event, close,
-            { panel = Panel.Channels(it) }, { panel = Panel.Repeat(it) })
-        is Panel.Channels -> ChannelSheet(store.channels, current.channel, close) {
-            store.saveChannels(it)
-            close()
+        Panel.New -> Sheet("규칙 추가", close) {
+            Text("최근 알림을 누르면 다른 앱도 설정할 수 있어요.")
+            for (app in listOf(SourceApp.SLACK, SourceApp.GITHUB)) {
+                Action(app.label) {
+                    panel = Panel.ComposeRule(NotificationFacts(app.packageName, app.label, emptyMap(),
+                        Senders(emptyList(), true, "직접 입력", app = app)), direct = true)
+                }
+            }
         }
-        is Panel.Repeat -> ReminderSheet(reminders, access, current.name, settings, close)
-        Panel.Groups -> GroupSheet(store, close)
+        Panel.About -> Sheet("앱 정보", close) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            @Suppress("DEPRECATION")
+            val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            Text("Notification Enhancer · v$version")
+            Text("모든 알림은 기기 안에서 처리합니다. 인터넷 권한을 사용하지 않습니다.")
+        }
         Panel.Theme -> Sheet("화면 모드", close) {
             listOf("시스템 설정", "라이트 모드", "다크 모드").forEach {
                 TextButton({ setTheme(it); close() }, Modifier.fillMaxWidth()) {

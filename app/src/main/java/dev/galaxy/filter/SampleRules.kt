@@ -6,7 +6,7 @@ import java.util.UUID
 
 enum class RuleField(val label: String) {
     SENDER("발신인"), CONVERSATION("대화방"), TITLE("제목"), TEXT("본문"),
-    CHANNEL("알림 채널 ID"), CATEGORY("카테고리"), SUBTEXT("보조 텍스트")
+    CHANNEL("알림 채널 ID"), CATEGORY("카테고리"), SUBTEXT("보조 텍스트"), GROUP("그룹 멘션")
 }
 
 enum class MatchMode(val label: String) {
@@ -30,7 +30,8 @@ data class SampleRule(
     val minutes: Int = 5,
     val enabled: Boolean = true,
     val id: String = UUID.randomUUID().toString(),
-    val profileSerial: Long? = null
+    val profileSerial: Long? = null,
+    val direct: Boolean = false
 )
 
 val SampleRule.description: String get() = when (action) {
@@ -40,8 +41,20 @@ val SampleRule.description: String get() = when (action) {
     else -> action.label
 }
 
-private fun SampleRule.valid() = packageName.isNotBlank() && id.isNotBlank() && minutes in 1..60 &&
-    (profileSerial == null || profileSerial >= 0) && conditions.all { it.value.isNotBlank() && it.value.length <= 500 }
+val SampleRule.directBlock get() = direct && action == RuleAction.BLOCK
+
+fun SampleRule.valid() = packageName.isNotBlank() && id.isNotBlank() && minutes in 1..60 &&
+    (profileSerial == null || profileSerial >= 0) &&
+    (!direct || (profileSerial == null && conditions.size == 1 && conditions.single().mode == MatchMode.EXACT &&
+        when (packageName) {
+            SourceApp.SLACK.packageName -> conditions.single().field in listOf(RuleField.SENDER, RuleField.CONVERSATION, RuleField.GROUP)
+            SourceApp.GITHUB.packageName -> conditions.single().field == RuleField.SENDER
+            else -> false
+        })) && conditions.all {
+        it.value.isNotBlank() && (direct || it.value.length <= 500) &&
+            (it.field != RuleField.GROUP || (packageName == SourceApp.SLACK.packageName &&
+                it.mode == MatchMode.EXACT && groupHandle(it.value) != null))
+    }
 
 fun SampleRule.matches(facts: NotificationFacts): Boolean {
     if (!enabled || packageName != facts.packageName || profileSerial != facts.profileSerial || !valid()) return false
@@ -49,6 +62,13 @@ fun SampleRule.matches(facts: NotificationFacts): Boolean {
     if (facts.senders.names.size > 1 && conditions.any { it.field == RuleField.TEXT } &&
         (action.suppresses || conditions.any { it.field == RuleField.SENDER })) return false
     return conditions.all { condition ->
+        if (condition.field == RuleField.GROUP) {
+            val handles = facts.values[RuleField.GROUP].orEmpty()
+            return@all handles.isNotEmpty() && handles.all { groupHandle(it) == groupHandle(condition.value) }
+        }
+        if (direct && condition.field == RuleField.SENDER && facts.senders.incomplete) return@all false
+        if (direct && condition.field == RuleField.CONVERSATION)
+            return@all !facts.senders.incomplete && facts.senders.channel != null && facts.senders.channel == channelName(condition.value)
         val values = facts.values[condition.field].orEmpty()
         if (values.isEmpty() || values.any { it.isBlank() }) return@all false
         val exclude = condition.mode == MatchMode.EXCLUDES
@@ -70,11 +90,11 @@ fun SampleRule.matches(facts: NotificationFacts): Boolean {
 private fun SampleRule.criteria() = conditions.map { it.copy(value = it.value.trim().lowercase()) }.toSet()
 
 fun SampleRule.sameCriteria(other: SampleRule) =
-    packageName == other.packageName && profileSerial == other.profileSerial && criteria() == other.criteria()
+    direct == other.direct && (!direct || action == other.action) && packageName == other.packageName && profileSerial == other.profileSerial && criteria() == other.criteria()
 
 fun encodeRules(rules: List<SampleRule>): String = JSONArray(rules.map { rule ->
     JSONObject()
-        .put("id", rule.id)
+        .put("id", rule.id).put("direct", rule.direct)
         .put("profile", rule.profileSerial)
         .put("packageName", rule.packageName)
         .put("appLabel", rule.appLabel)
@@ -95,7 +115,7 @@ private fun JSONObject.readRule(): SampleRule {
     }
     return SampleRule(get("packageName") as String, get("appLabel") as String, conditions,
         RuleAction.valueOf(getString("action")), get("minutes") as Int, get("enabled") as Boolean,
-        get("id") as String, if (has("profile")) (get("profile") as Number).toLong() else null)
+        get("id") as String, if (has("profile")) (get("profile") as Number).toLong() else null, optBoolean("direct", false))
 }
 
 fun decodeRules(value: String?): List<SampleRule> {

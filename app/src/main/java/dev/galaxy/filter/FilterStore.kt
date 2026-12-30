@@ -44,7 +44,7 @@ class FilterStore(context: Context) {
     internal val timing = NotificationTiming(context)
     var captureAll by mutableStateOf(prefs.getBoolean("captureAll", false))
         private set
-    var sampleRules by mutableStateOf(decodeRules(prefs.getString("sampleRules", null)))
+    var sampleRules by mutableStateOf(loadRules(context, prefs))
         private set
 
     fun capture(value: Boolean) {
@@ -56,6 +56,7 @@ class FilterStore(context: Context) {
     }
 
     fun saveRule(rule: SampleRule) {
+        if (!rule.valid()) return
         if (sampleRules.any { it.id != rule.id && it.sameCriteria(rule) }) return
         val next = sampleRules.toMutableList()
         val index = next.indexOfFirst { it.id == rule.id }
@@ -74,38 +75,19 @@ class FilterStore(context: Context) {
 
     var enabled by mutableStateOf(prefs.getBoolean("enabled", true))
         private set
-    var rules by mutableStateOf(prefs.getString("rules", null)?.let { data ->
-        JSONArray(data).objects().map { Rule(it.getString("name"), it.getBoolean("on"), it.app()) }
-    } ?: if (!prefs.contains("captureAll") && prefs.all.isNotEmpty()) {
-        listOf(Rule("GitHub"), Rule("Linear"))
-    } else emptyList())
-        private set
-    init {
-        if (!prefs.contains("rules")) persistSenders()
+    // Evaluate exact blocks together: a bundle can contain multiple blocked senders.
+    private fun blocks(field: RuleField) = sampleRules.filter {
+        it.directBlock && it.conditions.single().field == field
     }
-
-    var groups by mutableStateOf(prefs.getStringSet("groups", emptySet()).orEmpty().toSet())
-        private set
-
-    var channels by mutableStateOf(JSONObject(prefs.getString("channels", null) ?: "{}").let { data ->
-        data.keys().asSequence().associateWith { data.getBoolean(it) }
-    })
-        private set
-
-    fun saveChannels(rules: Map<String, Boolean>) {
-        channels = rules.toMap()
-        prefs.edit().putString("channels", JSONObject(channels).toString()).apply()
-        rulesChanged()
+    val rules get() = blocks(RuleField.SENDER).map { rule ->
+        Rule(rule.conditions.single().value, rule.enabled, SourceApp.entries.first { it.packageName == rule.packageName })
     }
+    val channels get() = blocks(RuleField.CONVERSATION).associate { it.conditions.single().value to it.enabled }
+    val groups get() = blocks(RuleField.GROUP).filter { it.enabled }
+        .mapNotNull { groupHandle(it.conditions.single().value) }.toSet()
 
     fun verdict(senders: Senders, clearable: Boolean) =
         decide(enabled, rules, senders, clearable, channels)
-
-    fun saveGroups(names: Set<String>) {
-        groups = names.mapNotNull(::groupHandle).toSet()
-        prefs.edit().putStringSet("groups", groups).apply()
-        rulesChanged()
-    }
 
     var events by mutableStateOf(JSONArray(prefs.getString("events", "[]")).objects()
         .filterNot { it.getString("source") == SenderExtractor.SUMMARY }.map {
@@ -126,23 +108,6 @@ class FilterStore(context: Context) {
         enabled = value
         prefs.edit().putBoolean("enabled", value).apply()
         rulesChanged()
-    }
-
-    fun update(old: Rule?, new: Rule?) {
-        val next = rules.toMutableList()
-        when {
-            old == null && new != null -> next.add(new)
-            new == null -> next.remove(old)
-            old != null -> next[next.indexOf(old)] = new
-        }
-        rules = next
-        persistSenders()
-        rulesChanged()
-    }
-
-    private fun persistSenders() {
-        val data = JSONArray(rules.map { JSONObject().put("name", it.name).put("on", it.enabled).put("app", it.app.name) })
-        prefs.edit().putString("rules", data.toString()).apply()
     }
 
     fun record(event: Event) {

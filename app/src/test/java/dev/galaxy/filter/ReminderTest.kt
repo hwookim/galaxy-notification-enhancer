@@ -52,17 +52,4 @@ class ReminderTest {
         queue.reconcile(mapOf("key" to rule.copy(minutes = 5)), 2000) {}
         assertEquals(302000L, queue.next)
     }
-
-    @Test fun onlyAllowedSlackNotifications() {
-        val senders = Senders(listOf("Another", " tester "), false, "test")
-        fun check(s: Senders, v: Verdict = Verdict.KEEP) = reminderFor(s, v, listOf(rule))
-        assertEquals(rule, check(senders))
-        assertEquals(rule, check(senders, Verdict.OFF))
-        assertNull(check(senders, Verdict.BLOCK))
-        assertNull(check(senders, Verdict.GROUP))
-        assertNull(check(senders.copy(app = SourceApp.GITHUB)))
-        assertNull(check(senders.copy(incomplete = true)))
-        assertNull(check(senders.copy(names = listOf("Tester2"))))
-        assertNull(reminderFor(senders, Verdict.KEEP, listOf(rule.copy(enabled = false))))
-    }
 }

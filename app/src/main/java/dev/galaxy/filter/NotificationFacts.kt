@@ -76,6 +76,11 @@ fun extractFacts(context: Context, sbn: StatusBarNotification, groups: Set<Strin
             val messages = Message.getMessagesFromBundleArray(raw)
             if (messages.size == raw.size && (messages.size == 1 || !senders.incomplete)) {
                 add(RuleField.TEXT, messages.lastOrNull()?.text)
+                if (app == SourceApp.SLACK && !senders.incomplete &&
+                    extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)) {
+                    val handles = messages.mapNotNull { leadingHandle(it.text)?.let { name -> "@$name" } }
+                    if (handles.size == messages.size) add(RuleField.GROUP, *handles.toTypedArray())
+                }
             }
         } else {
             fun expanded(big: String, normal: String) = extras.getCharSequence(big)

@@ -15,6 +15,14 @@ import org.robolectric.annotation.GraphicsMode
 class DashboardTest {
     @get:org.junit.Rule val ui = createAndroidComposeRule<MainActivity>()
 
+    @org.junit.Before fun seedLegacyRules() {
+        ui.runOnIdle {
+            val store = (ui.activity.application as FilterApp).store
+            store.update(null, Rule("GitHub"))
+            store.update(null, Rule("Linear"))
+        }
+    }
+
     @Test fun registerFromRecentSlackAndChangeInterval() = with(ui) {
         val app = activity.application as FilterApp
         runOnIdle {

@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 tools="${ANDROID_HOME:?}/build-tools/34.0.0"
 tag=v$(awk -F"'" '/^[[:space:]]*versionName /{print $2}' app/build.gradle)
 [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-[[ $(git remote get-url origin) =~ ^https://github.com/hwookim/galaxy-notification-filter(\.git)?$ ]]
+[[ $(git remote get-url origin) =~ ^https://github.com/hwookim/galaxy-notification-(filter|enhancer)(\.git)?$ ]]
 git diff --quiet HEAD --
 [[ -z $(git ls-files --others --exclude-standard -- app gradle .github scripts) ]]
 target=$(git rev-parse HEAD)
@@ -40,7 +40,7 @@ jobs:
           GH_TOKEN: \${{ github.token }}
         run: |
           echo "$sha  $file" | sha256sum -c -
-          gh release create "$tag" "$file" --repo hwookim/galaxy-notification-filter --target "$target" --prerelease --title "Galaxy Notification Enhancer $tag" --notes-file notes.md
+          gh release create "$tag" "$file" --repo "\$GITHUB_REPOSITORY" --target "$target" --prerelease --title "Galaxy Notification Enhancer $tag" --notes-file notes.md
 YAML
 workflow=$(git hash-object -w "$out/publish.yml")
 binary=$(git hash-object -w "$out/$file")

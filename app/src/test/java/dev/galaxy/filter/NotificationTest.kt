@@ -54,6 +54,7 @@ class NotificationTest {
 
     @Test fun preferencesSurviveReopeningWithoutBody() {
         val store = FilterStore(app)
+        store.update(null, Rule("GitHub"))
         val result = SenderExtractor.read(notification("GitHub"))
         val verdict = decide(true, store.rules, result, true)
         assertEquals(Verdict.BLOCK, verdict)
@@ -75,6 +76,7 @@ class NotificationTest {
     @Test fun listenerIgnoresOtherPackagesAndHandlesSlack() {
         val service = Robolectric.buildService(SlackListener::class.java).create()
         val store = (app as FilterApp).store
+        store.update(null, Rule("Linear"))
         fun post(pkg: String, name: String) {
             val sbn = StatusBarNotification(pkg, pkg, 1, null, 1000, 1,
                 0, notification(name), Process.myUserHandle(), 1L)
@@ -92,6 +94,7 @@ class NotificationTest {
     @Test fun summaryIsNotRecordedButUnknownNotificationsRemain() {
         val service = Robolectric.buildService(SlackListener::class.java).create()
         val store = (app as FilterApp).store
+        store.update(null, Rule("GitHub"))
         fun post(n: Notification) {
             service.get().onNotificationPosted(StatusBarNotification("com.Slack", "com.Slack",
                 1, null, 1000, 1, 0, n, Process.myUserHandle(), 1L))

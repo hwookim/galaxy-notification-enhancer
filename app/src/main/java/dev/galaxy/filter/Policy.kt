@@ -2,7 +2,8 @@ package dev.galaxy.filter
 
 enum class SourceApp(val label: String, val packageName: String) {
     SLACK("Slack", "com.Slack"),
-    GITHUB("GitHub", "com.github.android")
+    GITHUB("GitHub", "com.github.android"),
+    OTHER("기타 앱", "")
 }
 
 data class Rule(val name: String, val enabled: Boolean = true, val app: SourceApp = SourceApp.SLACK)
@@ -12,10 +13,11 @@ data class Senders(val names: List<String>, val incomplete: Boolean, val source:
                    val channel: String? = null)
 
 enum class Verdict(val label: String) {
+    MATCH("알림 규칙 차단"), ALLOW("허용 규칙"), REPEAT("반복 대상"),
     CHANNEL("채널 차단"), BLOCK("모두 차단 대상"), GROUP("그룹 멘션"), OFF("필터 꺼짐"), UNKNOWN("발신인 식별 실패"),
     KEEP("허용 대상 포함"), PROTECTED("삭제 불가"), ERROR("삭제 요청 실패");
 
-    val blocked get() = this == BLOCK || this == GROUP || this == CHANNEL
+    val blocked get() = this == MATCH || this == BLOCK || this == GROUP || this == CHANNEL
 }
 
 fun matches(a: String, b: String) = a.trim().equals(b.trim(), ignoreCase = true)

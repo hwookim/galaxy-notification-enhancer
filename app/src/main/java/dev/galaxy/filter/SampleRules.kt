@@ -1,0 +1,95 @@
+package dev.galaxy.filter
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+enum class RuleField(val label: String) {
+    SENDER("발신인"), CONVERSATION("대화방"), TITLE("제목"), TEXT("본문"),
+    CHANNEL("알림 채널 ID"), CATEGORY("카테고리"), SUBTEXT("보조 텍스트")
+}
+
+enum class MatchMode(val label: String) {
+    EXACT("일치"), CONTAINS("포함"), EXCLUDES("제외")
+}
+
+enum class RuleAction(val label: String) {
+    BLOCK("차단"), ALLOW("허용"), REPEAT("반복")
+}
+
+data class Condition(val field: RuleField, val mode: MatchMode, val value: String)
+
+data class SampleRule(
+    val packageName: String,
+    val appLabel: String,
+    val conditions: List<Condition>,
+    val action: RuleAction,
+    val minutes: Int = 5,
+    val enabled: Boolean = true,
+    val id: String = UUID.randomUUID().toString()
+)
+
+private fun SampleRule.valid() = packageName.isNotBlank() && id.isNotBlank() && minutes in 1..60 &&
+    conditions.all { it.value.isNotBlank() && it.value.length <= 500 }
+
+fun SampleRule.matches(facts: NotificationFacts): Boolean {
+    if (!enabled || packageName != facts.packageName || !valid()) return false
+    // MessagingStyle's latest text cannot be attributed to all senders in the notification.
+    if (facts.senders.names.size > 1 && conditions.any { it.field == RuleField.TEXT } &&
+        (action == RuleAction.BLOCK || conditions.any { it.field == RuleField.SENDER })) return false
+    return conditions.all { condition ->
+        val values = facts.values[condition.field].orEmpty()
+        if (values.isEmpty() || values.any { it.isBlank() }) return@all false
+        val exclude = condition.mode == MatchMode.EXCLUDES
+        if (condition.field == RuleField.SENDER && facts.senders.incomplete &&
+            (action == RuleAction.BLOCK || exclude)) return@all false
+        val target = condition.value.trim()
+        fun hit(value: String) = when (condition.mode) {
+            MatchMode.EXACT -> value.trim().equals(target, ignoreCase = true)
+            MatchMode.CONTAINS, MatchMode.EXCLUDES -> value.contains(target, ignoreCase = true)
+        }
+        when {
+            exclude -> values.none(::hit)
+            action == RuleAction.BLOCK -> values.all(::hit)
+            else -> values.any(::hit)
+        }
+    }
+}
+
+private fun SampleRule.criteria() = conditions.map { it.copy(value = it.value.trim().lowercase()) }.toSet()
+
+fun SampleRule.sameCriteria(other: SampleRule) =
+    packageName == other.packageName && criteria() == other.criteria()
+
+fun encodeRules(rules: List<SampleRule>): String = JSONArray(rules.map { rule ->
+    JSONObject()
+        .put("id", rule.id)
+        .put("packageName", rule.packageName)
+        .put("appLabel", rule.appLabel)
+        .put("action", rule.action.name)
+        .put("enabled", rule.enabled)
+        .put("minutes", rule.minutes)
+        .put("conditions", JSONArray(rule.conditions.map {
+            JSONObject().put("field", it.field.name).put("mode", it.mode.name).put("value", it.value)
+        }))
+}).toString()
+
+private fun JSONObject.readRule(): SampleRule {
+    val rows = getJSONArray("conditions")
+    val conditions = List(rows.length()) { index ->
+        val row = rows.getJSONObject(index)
+        Condition(RuleField.valueOf(row.getString("field")), MatchMode.valueOf(row.getString("mode")),
+            row.get("value") as String)
+    }
+    return SampleRule(get("packageName") as String, get("appLabel") as String, conditions,
+        RuleAction.valueOf(getString("action")), get("minutes") as Int, get("enabled") as Boolean,
+        get("id") as String)
+}
+
+fun decodeRules(value: String?): List<SampleRule> {
+    if (value.isNullOrBlank()) return emptyList()
+    val rows = runCatching { JSONArray(value) }.getOrNull() ?: return emptyList()
+    return (0 until rows.length()).mapNotNull { index ->
+        runCatching { rows.getJSONObject(index).readRule() }.getOrNull()?.takeIf { it.valid() }
+    }.distinctBy { it.id }
+}

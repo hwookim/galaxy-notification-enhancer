@@ -10,11 +10,12 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 class FilterApp : Application() {
-    val store by lazy { FilterStore(this) }
-    val reminders by lazy { Reminders(this, store) }
+    val store: FilterStore by lazy { FilterStore(this).apply { rulesChanged = { reminders.refresh() } } }
+    val reminders: Reminders by lazy { Reminders(this, store) }
 }
 
-data class Event(val time: Long, val senders: Senders, val verdict: Verdict) {
+data class Event(val time: Long, val senders: Senders, val verdict: Verdict,
+                 val facts: NotificationFacts? = null) {
     val blocked get() = verdict.blocked
 
     fun json(): JSONObject = JSONObject()
@@ -31,12 +32,47 @@ private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 // Both notification callbacks and UI edits run on the main thread in one process.
 class FilterStore(context: Context) {
     private val prefs = context.getSharedPreferences("filter", Context.MODE_PRIVATE)
+    internal var rulesChanged: () -> Unit = {}
+    var captureAll by mutableStateOf(prefs.getBoolean("captureAll", false))
+        private set
+    var sampleRules by mutableStateOf(decodeRules(prefs.getString("sampleRules", null)))
+        private set
+
+    fun capture(value: Boolean) {
+        captureAll = value
+        if (!value) events = events.filterNot { it.senders.app == SourceApp.OTHER }.map { it.copy(facts = null) }
+        prefs.edit().putBoolean("captureAll", value).apply()
+        rulesChanged()
+    }
+
+    fun saveRule(rule: SampleRule) {
+        if (sampleRules.any { it.id != rule.id && it.sameCriteria(rule) }) return
+        val next = sampleRules.toMutableList()
+        val index = next.indexOfFirst { it.id == rule.id }
+        if (index < 0) next.add(0, rule) else next[index] = rule
+        saveSamples(next)
+    }
+
+    fun deleteRule(id: String) = saveSamples(sampleRules.filterNot { it.id == id })
+
+    private fun saveSamples(next: List<SampleRule>) {
+        sampleRules = next
+        prefs.edit().putString("sampleRules", encodeRules(next)).apply()
+        rulesChanged()
+    }
+
     var enabled by mutableStateOf(prefs.getBoolean("enabled", true))
         private set
     var rules by mutableStateOf(prefs.getString("rules", null)?.let { data ->
         JSONArray(data).objects().map { Rule(it.getString("name"), it.getBoolean("on"), it.app()) }
-    } ?: listOf(Rule("GitHub"), Rule("Linear")))
+    } ?: if (!prefs.contains("captureAll") && prefs.all.isNotEmpty()) {
+        listOf(Rule("GitHub"), Rule("Linear"))
+    } else emptyList())
         private set
+    init {
+        if (!prefs.contains("rules")) persistSenders()
+    }
+
     var groups by mutableStateOf(prefs.getStringSet("groups", emptySet()).orEmpty().toSet())
         private set
 
@@ -48,6 +84,7 @@ class FilterStore(context: Context) {
     fun saveChannels(rules: Map<String, Boolean>) {
         channels = rules.toMap()
         prefs.edit().putString("channels", JSONObject(channels).toString()).apply()
+        rulesChanged()
     }
 
     fun verdict(senders: Senders, clearable: Boolean) =
@@ -56,6 +93,7 @@ class FilterStore(context: Context) {
     fun saveGroups(names: Set<String>) {
         groups = names.mapNotNull(::groupHandle).toSet()
         prefs.edit().putStringSet("groups", groups).apply()
+        rulesChanged()
     }
 
     var events by mutableStateOf(JSONArray(prefs.getString("events", "[]")).objects()
@@ -75,6 +113,7 @@ class FilterStore(context: Context) {
     fun toggle(value: Boolean) {
         enabled = value
         prefs.edit().putBoolean("enabled", value).apply()
+        rulesChanged()
     }
 
     fun update(old: Rule?, new: Rule?) {
@@ -85,7 +124,12 @@ class FilterStore(context: Context) {
             old != null -> next[next.indexOf(old)] = new
         }
         rules = next
-        val data = JSONArray(next.map { JSONObject().put("name", it.name).put("on", it.enabled).put("app", it.app.name) })
+        persistSenders()
+        rulesChanged()
+    }
+
+    private fun persistSenders() {
+        val data = JSONArray(rules.map { JSONObject().put("name", it.name).put("on", it.enabled).put("app", it.app.name) })
         prefs.edit().putString("rules", data.toString()).apply()
     }
 
@@ -97,8 +141,20 @@ class FilterStore(context: Context) {
             day = today.toString()
             edit.putString("day", day).putInt("count", count)
         }
-        events = listOf(event) + events.take(199)
-        edit.putString("events", JSONArray(events.map { it.json() }).toString()).apply()
+        // Samples only live in this process. Disk history retains the previous format.
+        events = (listOf(event) + events.take(199)).mapIndexedNotNull { index, item ->
+            when {
+                index < 50 -> item
+                item.senders.app == SourceApp.OTHER -> null
+                item.facts != null -> item.copy(facts = null)
+                else -> item
+            }
+        }
+        if (event.senders.app != SourceApp.OTHER) {
+            val history = events.filterNot { it.senders.app == SourceApp.OTHER }
+            edit.putString("events", JSONArray(history.map { it.json() }).toString())
+        }
+        edit.apply()
     }
 
     fun clear() {

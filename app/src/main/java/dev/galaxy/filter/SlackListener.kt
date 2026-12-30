@@ -6,6 +6,7 @@ import android.service.notification.StatusBarNotification
 // Keep the component name so upgrades retain notification access.
 class SlackListener : NotificationListenerService() {
     private val reminders get() = (application as FilterApp).reminders
+    private val store get() = (application as FilterApp).store
 
     override fun onListenerConnected() = reminders.connect(this)
     override fun onListenerDisconnected() = reminders.disconnect(this)
@@ -16,20 +17,15 @@ class SlackListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (sbn.packageName == SourceApp.SLACK.packageName && reminders.rules.isNotEmpty()) {
-            reminders.refresh(sbn.key)
-        }
+        if (reminders.watches(sbn.packageName)) reminders.refresh(sbn.key)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        val app = SourceApp.entries.find { it.packageName == sbn.packageName } ?: return
-        if (SenderExtractor.isSummary(sbn.notification)) return
-        val store = (application as FilterApp).store
-        val senders = when (app) {
-            SourceApp.SLACK -> SenderExtractor.read(sbn.notification, if (store.enabled) store.groups else emptySet())
-            SourceApp.GITHUB -> GitHubSender.read(sbn.notification)
-        }
-        var verdict = store.verdict(senders, sbn.isClearable)
+        if (sbn.packageName == packageName) return
+        if (!store.captureAll && sbn.packageName != SourceApp.SLACK.packageName &&
+            sbn.packageName != SourceApp.GITHUB.packageName) return
+        val facts = extractFacts(this, sbn, if (store.enabled) store.groups else emptySet()) ?: return
+        var verdict = store.evaluate(facts, sbn.isClearable, reminders.rules).verdict
         if (verdict.blocked) {
             try {
                 cancelNotification(sbn.key)
@@ -37,7 +33,7 @@ class SlackListener : NotificationListenerService() {
                 verdict = Verdict.ERROR
             }
         }
-        store.record(Event(System.currentTimeMillis(), senders, verdict))
-        if (app == SourceApp.SLACK && reminders.rules.isNotEmpty()) reminders.refresh()
+        store.record(Event(System.currentTimeMillis(), facts.senders, verdict, facts.takeIf { store.captureAll }))
+        if (reminders.watches(sbn.packageName)) reminders.refresh()
     }
 }

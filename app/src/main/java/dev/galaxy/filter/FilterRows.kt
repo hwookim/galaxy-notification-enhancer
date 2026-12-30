@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -33,7 +34,8 @@ private val clock = DateTimeFormatter.ofPattern("HH:mm")
 @Composable
 fun SourcePicker(selected: SourceApp?, includeAll: Boolean, select: (SourceApp?) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val options = if (includeAll) listOf(null) + SourceApp.entries else SourceApp.entries
+        val apps = listOf(SourceApp.SLACK, SourceApp.GITHUB)
+        val options = if (includeAll) listOf(null) + apps else apps
         options.forEach { app ->
             FilterChip(selected == app, { select(app) }, {
                 Text(app?.label ?: "전체", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -120,10 +122,11 @@ fun ListRow(index: Int, count: Int, click: (() -> Unit)? = null, content: @Compo
 }
 
 @Composable
-fun Sender(name: String, app: SourceApp, modifier: Modifier, compact: Boolean = false, channel: String? = null) {
+fun Sender(name: String, app: SourceApp, modifier: Modifier, compact: Boolean = false, channel: String? = null,
+           appLabel: String = app.label) {
     Row(modifier.heightIn(min = if (compact) 57.dp else 62.dp).padding(start = 17.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val logo = if (app == SourceApp.GITHUB) R.drawable.github else when (baseName(name).lowercase()) {
+        val logo = if (app == SourceApp.OTHER) null else if (app == SourceApp.GITHUB) R.drawable.github else when (baseName(name).lowercase()) {
             "github" -> R.drawable.github
             "linear" -> R.drawable.linear
             "jira" -> R.drawable.jira
@@ -139,7 +142,7 @@ fun Sender(name: String, app: SourceApp, modifier: Modifier, compact: Boolean = 
         }
         Column {
             Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            Text(channel?.let { "${app.label} · $it" } ?: app.label, maxLines = 1,
+            Text(channel?.let { "$appLabel · $it" } ?: appLabel, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -150,14 +153,38 @@ fun RowScope.EventRow(event: Event) {
     val colors = MaterialTheme.colorScheme
     val names = event.senders.names
     val title = if (names.size > 1) "${names.first()} 외 ${names.size - 1}명"
-        else names.firstOrNull()?.let(::baseName) ?: "알 수 없음"
-    Sender(title, event.senders.app, Modifier.weight(1f), compact = true, channel = event.senders.channel)
+        else names.firstOrNull() ?: event.facts?.values?.get(RuleField.TITLE)?.firstOrNull()
+            ?: event.facts?.values?.get(RuleField.CONVERSATION)?.firstOrNull()
+            ?: if (event.facts != null) "알림" else "알 수 없음"
+    Sender(title, event.senders.app, Modifier.weight(1f), compact = true, channel = event.senders.channel,
+        appLabel = event.facts?.appLabel ?: event.senders.app.label)
     Text(Instant.ofEpochMilli(event.time).atZone(ZoneId.systemDefault()).format(clock),
         fontSize = 13.sp, color = colors.onSurfaceVariant)
-    Text(if (event.blocked) "차단" else "허용",
+    Text(if (event.blocked) "차단" else if (event.verdict == Verdict.REPEAT) "반복" else "허용",
         Modifier.padding(start = 12.dp, end = 17.dp)
             .background(if (event.blocked) colors.errorContainer else colors.background, CircleShape)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold,
         color = if (event.blocked) colors.onErrorContainer else colors.onSurfaceVariant)
+}
+
+@Composable
+fun RowScope.SampleRow(rule: SampleRule, canPost: Boolean, edit: () -> Unit, toggle: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.weight(1f).testTag("sample-rule-${rule.id}").clickable(onClick = edit)
+        .padding(start = 16.dp, end = 6.dp, top = 13.dp, bottom = 13.dp)) {
+        val action = when (rule.action) {
+            RuleAction.REPEAT -> "${rule.minutes}분마다 반복" + if (canPost) "" else " · 권한 필요"
+            else -> rule.action.label
+        }
+        Text("${rule.appLabel} · $action", fontWeight = FontWeight.SemiBold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(rule.conditions.joinToString(" · ") { "${it.field.label} ${it.mode.label} ‘${it.value}’" }
+            .ifEmpty { "이 앱의 모든 알림" }, modifier = Modifier.padding(top = 3.dp),
+            color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    Switch(rule.enabled, toggle, Modifier.padding(end = 12.dp).semantics {
+        contentDescription = "${rule.appLabel} ${rule.action.label} 규칙"
+    })
 }

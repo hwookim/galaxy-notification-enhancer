@@ -53,7 +53,7 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
         notifications.activeNotifications.filter { it.notification.channelId == REMINDER_CHANNEL }
             .forEach { notifications.cancel(it.id) }
         notifications.createNotificationChannel(NotificationChannel(
-            REMINDER_CHANNEL, "Slack 반복 알림", NotificationManager.IMPORTANCE_HIGH
+            REMINDER_CHANNEL, "반복 알림", NotificationManager.IMPORTANCE_HIGH
         ).apply { enableVibration(true) })
     }
 
@@ -91,12 +91,20 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
         schedule()
     }
 
-    // Check the live Slack notifications again before every alert, including
+    fun watches(pkg: String): Boolean =
+        (pkg == SourceApp.SLACK.packageName && rules.any { it.enabled }) ||
+            (store.captureAll && store.sampleRules.any {
+                it.enabled && it.action == RuleAction.REPEAT && it.packageName == pkg
+            })
+
+    // Check the live notifications again before every alert, including
     // after Doze or a delayed alarm. Never persist text, keys or PendingIntents.
     fun refresh(removed: String? = null) {
         postAllowed = canPost()
         exactAllowed = canScheduleExact()
-        val active = if (listener != null && rules.any { it.enabled } && postAllowed) {
+        val hasRules = rules.any { it.enabled } ||
+            (store.captureAll && store.sampleRules.any { it.enabled && it.action == RuleAction.REPEAT })
+        val active = if (listener != null && hasRules && postAllowed) {
             try {
                 listener?.activeNotifications.orEmpty()
             } catch (_: SecurityException) {
@@ -110,17 +118,15 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
         val pending = mutableMapOf<String, ReminderRule>()
         val targets = mutableMapOf<String, PendingIntent?>()
         for (sbn in active) {
-            if (sbn.packageName != SourceApp.SLACK.packageName || sbn.key == removed ||
-                SenderExtractor.isSummary(sbn.notification)) continue
-            val senders = SenderExtractor.read(sbn.notification, if (store.enabled) store.groups else emptySet())
-            val verdict = store.verdict(senders, sbn.isClearable)
-            val rule = reminderFor(senders, verdict, rules) ?: continue
+            if (sbn.key == removed || !watches(sbn.packageName)) continue
+            val facts = extractFacts(app, sbn, if (store.enabled) store.groups else emptySet()) ?: continue
+            val rule = store.evaluate(facts, sbn.isClearable, rules).reminder ?: continue
             pending[sbn.key] = rule
             targets[sbn.key] = sbn.notification.contentIntent
         }
         val now = SystemClock.elapsedRealtime()
         queue.reconcile(pending, now) { notifications.cancel(it) }
-        queue.fire(now) { key, id, rule -> post(id, rule.name, targets[key]) }
+        queue.fire(now) { key, id, rule -> post(id, rule, targets[key]) }
         schedule()
     }
 
@@ -143,16 +149,20 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
 
     fun test() = post(TEST_ID, null, null)
 
-    private fun post(id: Int, name: String?, target: PendingIntent?) {
+    private fun post(id: Int, rule: ReminderRule?, target: PendingIntent?) {
         if (Build.VERSION.SDK_INT >= 33 &&
             app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val builder = Notification.Builder(app, REMINDER_CHANNEL)
             .setSmallIcon(R.drawable.filter_bell)
-            .setContentTitle(if (name == null) "Slack 반복 알림 테스트" else "Slack · $name")
-            .setContentText(if (name == null) "소리와 진동을 확인하세요." else "Slack 알림이 남아 있습니다.")
+            .setContentTitle(when {
+                rule == null -> "반복 알림 테스트"
+                rule.sampleId != null -> rule.name
+                else -> "Slack · ${rule.name}"
+            })
+            .setContentText(if (rule == null) "소리와 진동을 확인하세요." else "확인할 알림이 남아 있습니다.")
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
-        if (name == null) builder.setTimeoutAfter(15_000)
+        if (rule == null) builder.setTimeoutAfter(15_000)
         else {
             target?.let { builder.setContentIntent(it) }
             val stop = PendingIntent.getBroadcast(app, id,

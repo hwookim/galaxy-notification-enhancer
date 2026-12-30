@@ -1,6 +1,7 @@
 package dev.galaxy.filter
 
-data class ReminderRule(val name: String, val minutes: Int = 5, val enabled: Boolean = true) {
+data class ReminderRule(val name: String, val minutes: Int = 5, val enabled: Boolean = true,
+                        val sampleId: String? = null) {
     init {
         require(name.isNotBlank() && minutes in 1..60)
     }

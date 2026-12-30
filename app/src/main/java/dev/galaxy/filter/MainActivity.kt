@@ -125,8 +125,10 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
                     IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "더보기") }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem({ Text("모든 앱 알림 분석") }, { menu = false; panel = Panel.Capture })
-                        DropdownMenuItem({ Text("Slack 반복 알림") }, { menu = false; panel = Panel.Repeat() })
-                        DropdownMenuItem({ Text("Slack 채널 차단") }, { menu = false; panel = Panel.Channels() })
+                        if (!store.captureAll || reminders.rules.isNotEmpty())
+                            DropdownMenuItem({ Text("Slack 반복 알림") }, { menu = false; panel = Panel.Repeat() })
+                        if (!store.captureAll || store.channels.isNotEmpty())
+                            DropdownMenuItem({ Text("Slack 채널 차단") }, { menu = false; panel = Panel.Channels() })
                         DropdownMenuItem({ Text("그룹 멘션") }, { menu = false; panel = Panel.Groups })
                         DropdownMenuItem({ Text("화면 모드") }, { menu = false; panel = Panel.Theme })
                         DropdownMenuItem({ Text("알림 접근 설정") }, { menu = false; panel = Panel.Access })
@@ -190,13 +192,13 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
                             }
                         }
                     }
-                    if (store.captureAll) item {
+                    if (store.captureAll && store.rules.isNotEmpty()) item {
                         TextButton({ showLegacy = !showLegacy }, Modifier.fillMaxWidth()) {
                             Text("Slack · GitHub 발신인 차단 ${store.rules.size}개  " +
                                 if (showLegacy) "접기" else "보기")
                         }
                     }
-                    if (!store.captureAll || showLegacy) {
+                    if (!store.captureAll || (showLegacy && store.rules.isNotEmpty())) {
                         item {
                             Heading("차단 목록") {
                                 IconButton({ panel = Panel.Edit(null, selected ?: SourceApp.SLACK) }) {
@@ -221,7 +223,7 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
     when (val current = panel) {
         is Panel.ComposeRule -> RuleComposer(store, reminders, current.facts, current.rule, close)
         Panel.Capture -> Sheet("모든 앱 알림 분석", close) {
-            Text("알림 접근을 허용하면 백그라운드에서 다른 앱의 알림을 읽고, 선택한 조건에 따라 삭제를 요청하거나 반복해서 알려요.")
+            Text("알림 접근을 허용하면 백그라운드에서 다른 앱의 알림을 읽고, 선택한 조건에 따라 삭제하거나 잠시 미루거나 반복해서 알려요.")
             Text("제목·본문 등 최근 50건의 조건 후보는 메모리에만 남아요. 민감한 내용이 포함될 수 있어요. 직접 저장한 규칙과 기존 Slack·GitHub 기록은 기기에 보관하며 외부로 보내지 않아요.")
             if (store.captureAll) {
                 Text("끄면 임시 내용을 지우고 내 규칙을 일시 중지해요. 기존 Slack·GitHub 설정은 유지돼요.")
@@ -276,7 +278,7 @@ private fun History(events: List<Event>, today: LocalDate, filter: Int,
                     select: (Int) -> Unit, details: (Event) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.background(colors.surfaceVariant, CircleShape).padding(4.dp)) {
-        listOf("전체", "차단", "허용").forEachIndexed { index, label ->
+        listOf("전체", "차단", "허용", "미룸").forEachIndexed { index, label ->
             val selected = index == filter
             TextButton({ select(index) }, Modifier.weight(1f),
                 colors = ButtonDefaults.textButtonColors(
@@ -285,7 +287,14 @@ private fun History(events: List<Event>, today: LocalDate, filter: Int,
                 )) { Text(label) }
         }
     }
-    val groups = events.filter { filter == 0 || it.blocked == (filter == 1) }
+    val groups = events.filter {
+        when (filter) {
+            1 -> it.blocked
+            2 -> !it.blocked && it.verdict != Verdict.DEFERRED
+            3 -> it.verdict == Verdict.DEFERRED
+            else -> true
+        }
+    }
         .groupBy { Instant.ofEpochMilli(it.time).atZone(ZoneId.systemDefault()).toLocalDate() }
     key(filter) {
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {

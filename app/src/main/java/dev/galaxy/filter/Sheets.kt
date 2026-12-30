@@ -63,7 +63,7 @@ fun DetailSheet(store: FilterStore, event: Event, close: () -> Unit, manageChann
     val names = event.senders.names
     val time = Instant.ofEpochMilli(event.time).atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("MM.dd HH:mm:ss"))
-    val status = if (event.blocked) "차단 요청" else "허용"
+    val status = if (event.blocked) "차단 요청" else event.status
     Sheet(when (names.size) {
         0 -> "알 수 없음"
         1 -> names.first()

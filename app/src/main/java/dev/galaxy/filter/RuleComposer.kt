@@ -41,7 +41,7 @@ fun RuleComposer(store: FilterStore, reminders: Reminders, facts: NotificationFa
     var action by remember(base) { mutableStateOf(base.action) }
     var minutes by remember(base) { mutableStateOf(base.minutes.toString()) }
     var deleting by remember(base) { mutableStateOf(false) }
-    val interval = if (action == RuleAction.REPEAT) minutes.toIntOrNull() else base.minutes
+    val interval = if (action.timed) minutes.toIntOrNull() else base.minutes
     val conditions = if (appOnly) emptyList() else RuleField.entries.mapNotNull { selected[it] }
         .map { it.copy(value = it.value.trim()) }
     val rule = base.copy(conditions = conditions, action = action, minutes = interval ?: 0)
@@ -76,21 +76,31 @@ fun RuleComposer(store: FilterStore, reminders: Reminders, facts: NotificationFa
         }
         HorizontalDivider()
         Text("동작", Modifier.fillMaxWidth(), style = type.titleMedium)
-        Options(RuleAction.entries, action, "action", { it.label }) { action = it }
+        RuleAction.entries.chunked(3).forEach { row ->
+            Options(row, action, "action", { it.label }) { action = it }
+        }
         when (action) {
             RuleAction.BLOCK -> Hint(if (store.enabled)
                 "삭제할 수 있는 알림만 지워요. 소리나 진동이 먼저 발생할 수 있어요."
             else "현재 필터링이 꺼져 있어요. 홈에서 필터링을 켜면 차단을 시작해요.")
             RuleAction.ALLOW -> Hint("다른 규칙보다 먼저 적용해요. 이 알림은 차단하지 않고 반복도 멈춰요.")
-            RuleAction.REPEAT -> {
+            RuleAction.REPEAT, RuleAction.COOLDOWN, RuleAction.BATCH -> {
                 OutlinedTextField(minutes, { input ->
                     if (input.length <= 2 && input.all(Char::isDigit)) minutes = input
                 }, Modifier.fillMaxWidth().testTag("repeat-minutes"), singleLine = true,
-                    label = { Text("반복 간격 (1~60분)") },
+                    label = { Text("${action.label} 간격 (1~60분)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = interval == null || interval !in 1..60)
-                Hint("원본 알림이 남아 있는 동안 반복해요. 허용이나 차단이 우선해요.")
-                ReminderControls(reminders)
+                if (action == RuleAction.REPEAT) {
+                    Hint("원본 알림이 남아 있는 동안 반복해요. 허용이나 차단이 우선해요.")
+                    ReminderControls(reminders)
+                } else {
+                    Hint(if (action == RuleAction.COOLDOWN)
+                        "첫 알림은 남기고 설정한 시간 동안 이 규칙에 맞는 다른 알림은 삭제해요. 첫 알림의 갱신은 유지해요."
+                    else "첫 알림부터 설정한 시간만큼 모아 원본을 각각 다시 표시해요. 원본 앱이 취소하면 돌아오지 않아요.")
+                    Hint(if (store.enabled) "소리나 진동이 먼저 날 수 있어요. 반복 규칙이 우선해요."
+                        else "홈에서 필터링을 켜면 적용돼요.")
+                }
             }
         }
         if (ready) {
@@ -99,7 +109,7 @@ fun RuleComposer(store: FilterStore, reminders: Reminders, facts: NotificationFa
             }.ifEmpty { "다른 조건 없이 앱 전체에 적용해요." }
             Column(Modifier.fillMaxWidth().background(colors.surfaceVariant, RoundedCornerShape(14.dp))
                 .padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                val result = if (action == RuleAction.REPEAT) "${rule.minutes}분마다 반복" else action.label
+                val result = rule.description
                 Text("${base.appLabel} · $result", fontWeight = FontWeight.Bold)
                 Text(summary, style = type.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis)
                 if (!base.enabled) Text("저장해도 규칙은 꺼진 상태로 유지돼요.", style = type.bodySmall)

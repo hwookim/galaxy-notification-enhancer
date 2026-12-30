@@ -160,7 +160,7 @@ fun RowScope.EventRow(event: Event) {
         appLabel = event.facts?.appLabel ?: event.senders.app.label)
     Text(Instant.ofEpochMilli(event.time).atZone(ZoneId.systemDefault()).format(clock),
         fontSize = 13.sp, color = colors.onSurfaceVariant)
-    Text(if (event.blocked) "차단" else if (event.verdict == Verdict.REPEAT) "반복" else "허용",
+    Text(event.status,
         Modifier.padding(start = 12.dp, end = 17.dp)
             .background(if (event.blocked) colors.errorContainer else colors.background, CircleShape)
             .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -173,10 +173,7 @@ fun RowScope.SampleRow(rule: SampleRule, canPost: Boolean, edit: () -> Unit, tog
     val colors = MaterialTheme.colorScheme
     Column(Modifier.weight(1f).testTag("sample-rule-${rule.id}").clickable(onClick = edit)
         .padding(start = 16.dp, end = 6.dp, top = 13.dp, bottom = 13.dp)) {
-        val action = when (rule.action) {
-            RuleAction.REPEAT -> "${rule.minutes}분마다 반복" + if (canPost) "" else " · 권한 필요"
-            else -> rule.action.label
-        }
+        val action = rule.description + if (rule.action == RuleAction.REPEAT && !canPost) " · 권한 필요" else ""
         Text("${rule.appLabel} · $action", fontWeight = FontWeight.SemiBold,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(rule.conditions.joinToString(" · ") { "${it.field.label} ${it.mode.label} ‘${it.value}’" }

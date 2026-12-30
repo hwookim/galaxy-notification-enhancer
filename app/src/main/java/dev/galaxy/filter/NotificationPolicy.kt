@@ -1,6 +1,6 @@
 package dev.galaxy.filter
 
-data class Decision(val verdict: Verdict, val reminder: ReminderRule? = null)
+data class Decision(val verdict: Verdict, val reminder: ReminderRule? = null, val timing: SampleRule? = null)
 
 fun FilterStore.evaluate(facts: NotificationFacts, clearable: Boolean,
                          slackReminders: List<ReminderRule> = emptyList()): Decision {
@@ -18,5 +18,10 @@ fun FilterStore.evaluate(facts: NotificationFacts, clearable: Boolean,
     val reminder = if (repeat != null && (legacy == null || repeat.minutes < legacy.minutes)) {
         ReminderRule(facts.appLabel, repeat.minutes, sampleId = repeat.id)
     } else legacy
-    return Decision(if (reminder != null) Verdict.REPEAT else original, reminder)
+    if (reminder != null) return Decision(Verdict.REPEAT, reminder)
+    if (!enabled) return Decision(original)
+    // Prefer delaying to deleting. For overlapping rules use the shortest interval.
+    val timing = matching.filter { it.action == RuleAction.BATCH }.minByOrNull { it.minutes }
+        ?: matching.filter { it.action == RuleAction.COOLDOWN }.minByOrNull { it.minutes }
+    return Decision(original, timing = timing)
 }

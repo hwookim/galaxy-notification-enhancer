@@ -17,6 +17,7 @@ class SlackListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        store.timing.removed(sbn.key)
         if (reminders.watches(sbn.packageName)) reminders.refresh(sbn.key)
     }
 
@@ -26,7 +27,11 @@ class SlackListener : NotificationListenerService() {
             sbn.packageName != SourceApp.GITHUB.packageName) return
         val facts = extractFacts(this, sbn, if (store.enabled) store.groups else emptySet()) ?: return
         if (!store.captureAll && facts.profileSerial != null) return
-        var verdict = store.evaluate(facts, sbn.isClearable, reminders.rules).verdict
+        val decision = store.evaluate(facts, sbn.isClearable, reminders.rules)
+        val now = System.currentTimeMillis()
+        var verdict = store.timing.apply(decision, sbn.key, now) { delay ->
+            snoozeNotification(sbn.key, delay)
+        }
         if (verdict.blocked) {
             try {
                 cancelNotification(sbn.key)
@@ -34,7 +39,7 @@ class SlackListener : NotificationListenerService() {
                 verdict = Verdict.ERROR
             }
         }
-        store.record(Event(System.currentTimeMillis(), facts.senders, verdict, facts.takeIf { store.captureAll }))
+        store.record(Event(now, facts.senders, verdict, facts.takeIf { store.captureAll }))
         if (reminders.watches(sbn.packageName)) reminders.refresh()
     }
 }

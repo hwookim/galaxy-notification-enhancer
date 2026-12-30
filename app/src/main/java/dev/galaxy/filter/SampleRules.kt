@@ -14,7 +14,10 @@ enum class MatchMode(val label: String) {
 }
 
 enum class RuleAction(val label: String) {
-    BLOCK("차단"), ALLOW("허용"), REPEAT("반복")
+    BLOCK("차단"), ALLOW("허용"), REPEAT("반복"), COOLDOWN("쿨다운"), BATCH("모아서 받기");
+
+    val timed get() = this == REPEAT || this == COOLDOWN || this == BATCH
+    val suppresses get() = this == BLOCK || this == COOLDOWN || this == BATCH
 }
 
 data class Condition(val field: RuleField, val mode: MatchMode, val value: String)
@@ -30,6 +33,13 @@ data class SampleRule(
     val profileSerial: Long? = null
 )
 
+val SampleRule.description: String get() = when (action) {
+    RuleAction.REPEAT -> "${minutes}분마다 반복"
+    RuleAction.COOLDOWN -> "${minutes}분 쿨다운"
+    RuleAction.BATCH -> "${minutes}분마다 모아서 받기"
+    else -> action.label
+}
+
 private fun SampleRule.valid() = packageName.isNotBlank() && id.isNotBlank() && minutes in 1..60 &&
     (profileSerial == null || profileSerial >= 0) && conditions.all { it.value.isNotBlank() && it.value.length <= 500 }
 
@@ -37,13 +47,13 @@ fun SampleRule.matches(facts: NotificationFacts): Boolean {
     if (!enabled || packageName != facts.packageName || profileSerial != facts.profileSerial || !valid()) return false
     // MessagingStyle's latest text cannot be attributed to all senders in the notification.
     if (facts.senders.names.size > 1 && conditions.any { it.field == RuleField.TEXT } &&
-        (action == RuleAction.BLOCK || conditions.any { it.field == RuleField.SENDER })) return false
+        (action.suppresses || conditions.any { it.field == RuleField.SENDER })) return false
     return conditions.all { condition ->
         val values = facts.values[condition.field].orEmpty()
         if (values.isEmpty() || values.any { it.isBlank() }) return@all false
         val exclude = condition.mode == MatchMode.EXCLUDES
         if (condition.field == RuleField.SENDER && facts.senders.incomplete &&
-            (action == RuleAction.BLOCK || exclude)) return@all false
+            (action.suppresses || exclude)) return@all false
         val target = condition.value.trim()
         fun hit(value: String) = when (condition.mode) {
             MatchMode.EXACT -> value.trim().equals(target, ignoreCase = true)
@@ -51,7 +61,7 @@ fun SampleRule.matches(facts: NotificationFacts): Boolean {
         }
         when {
             exclude -> values.none(::hit)
-            action == RuleAction.BLOCK -> values.all(::hit)
+            action.suppresses -> values.all(::hit)
             else -> values.any(::hit)
         }
     }

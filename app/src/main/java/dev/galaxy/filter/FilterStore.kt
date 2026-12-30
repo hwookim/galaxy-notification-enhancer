@@ -17,6 +17,14 @@ class FilterApp : Application() {
 data class Event(val time: Long, val senders: Senders, val verdict: Verdict,
                  val facts: NotificationFacts? = null) {
     val blocked get() = verdict.blocked
+    val status get() = when (verdict) {
+        Verdict.COOLDOWN -> "쿨다운"
+        Verdict.DEFERRED -> "미룸"
+        Verdict.DELIVERED -> "재표시"
+        Verdict.DEFER_ERROR -> "미루기 실패"
+        Verdict.REPEAT -> "반복"
+        else -> if (blocked) "차단" else "허용"
+    }
 
     fun json(): JSONObject = JSONObject()
         .put("time", time).put("names", JSONArray(senders.names))
@@ -33,12 +41,14 @@ private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 class FilterStore(context: Context) {
     private val prefs = context.getSharedPreferences("filter", Context.MODE_PRIVATE)
     internal var rulesChanged: () -> Unit = {}
+    internal val timing = NotificationTiming(context)
     var captureAll by mutableStateOf(prefs.getBoolean("captureAll", false))
         private set
     var sampleRules by mutableStateOf(decodeRules(prefs.getString("sampleRules", null)))
         private set
 
     fun capture(value: Boolean) {
+        if (!value) timing.reset()
         captureAll = value
         if (!value) events = events.filterNot { it.senders.app == SourceApp.OTHER }.map { it.copy(facts = null) }
         prefs.edit().putBoolean("captureAll", value).apply()
@@ -56,6 +66,7 @@ class FilterStore(context: Context) {
     fun deleteRule(id: String) = saveSamples(sampleRules.filterNot { it.id == id })
 
     private fun saveSamples(next: List<SampleRule>) {
+        timing.retain(next)
         sampleRules = next
         prefs.edit().putString("sampleRules", encodeRules(next)).apply()
         rulesChanged()
@@ -111,6 +122,7 @@ class FilterStore(context: Context) {
     fun total(date: LocalDate) = if (day == date.toString()) count else 0
 
     fun toggle(value: Boolean) {
+        if (!value) timing.reset()
         enabled = value
         prefs.edit().putBoolean("enabled", value).apply()
         rulesChanged()

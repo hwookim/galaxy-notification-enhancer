@@ -31,6 +31,22 @@ class RuleComposerTest {
         return store
     }
 
+    @Test fun configureCooldownThenChangeToBatch() = with(ui) {
+        val store = openRecent()
+        onNodeWithTag("app-only").performScrollTo().performClick()
+        onNodeWithTag("action-COOLDOWN").performScrollTo().performClick()
+        onNodeWithTag("repeat-minutes").performScrollTo().performTextReplacement("61")
+        onNodeWithText("규칙 저장").assertIsNotEnabled()
+        onNodeWithTag("repeat-minutes").performTextReplacement("15")
+        onNodeWithText("규칙 저장").performScrollTo().performClick()
+        onNodeWithText("Shop · 15분 쿨다운").performScrollTo().performClick()
+        onNodeWithTag("action-BATCH").performScrollTo().performClick()
+        onNodeWithText("변경 저장").performScrollTo().performClick()
+        runOnIdle { assertEquals(RuleAction.BATCH, store.sampleRules.single().action) }
+        onNodeWithText("Shop · 15분마다 모아서 받기").performScrollTo().assertIsDisplayed()
+        Unit
+    }
+
     @Test fun combineFieldsRefineKeywordEditAndDelete() = with(ui) {
         val store = openRecent()
         onNodeWithText("규칙 저장").assertIsNotEnabled()

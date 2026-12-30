@@ -1,0 +1,18 @@
+name: Publish signed APK
+on:
+  push:
+    branches: [apk-v0.9.0]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "e942c84f8ddd1037d8084332b055c17d0ca61ff02fead807add8e35c688b5586  Galaxy-Notification-Enhancer-v0.9.0.apk" | sha256sum -c -
+          gh release create "v0.9.0" "Galaxy-Notification-Enhancer-v0.9.0.apk" --repo "$GITHUB_REPOSITORY" --target "41d426df5df52af39c5bf6400bcbb2783fcb0de7" --prerelease --title "Galaxy Notification Enhancer v0.9.0" --notes-file notes.md

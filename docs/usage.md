@@ -4,8 +4,8 @@
 
 ## 설치와 업데이트
 
-- v0.7.0 테스트판은 GitHub Actions의 **Artifacts → galaxy-notification-enhancer-debug**에서 받습니다. 압축을 풀고 `app-debug.apk`를 설치하세요. Play 프로텍트가 설치를 차단하면 중단하세요.
-- **Notification Enhancer (테스트)**는 기존 앱과 별도로 설치되며 설정과 기록을 공유하지 않습니다. 두 앱이 동시에 작동하지 않도록 테스트 중에는 기존 앱의 알림 접근을 잠시 꺼 두세요.
+- [v0.7.0 서명 APK](https://github.com/hwookim/galaxy-notification-enhancer/releases/download/v0.7.0/Galaxy-Notification-Enhancer-v0.7.0.apk)를 내려받아 설치하세요. Play 프로텍트가 설치를 차단하면 중단하세요.
+- GitHub Actions에서 제공하는 **Notification Enhancer (테스트)**는 기존 앱과 별도로 설치되며 설정과 기록을 공유하지 않습니다. 두 앱이 동시에 작동하지 않도록 테스트 중에는 기존 앱의 알림 접근을 잠시 꺼 두세요.
 - 기존 서명과 같은 릴리스 APK로 업데이트하면 규칙과 기록이 유지됩니다. 앱을 삭제하면 함께 지워집니다. 새로 설치한 앱에는 미리 등록된 차단 규칙이 없습니다.
 
 ## 최근 알림으로 규칙 만들기

@@ -15,7 +15,7 @@
 
 ## 테스트판 설치 (Android 11 이상)
 
-GitHub에 로그인한 뒤 [GitHub Actions](https://github.com/hwookim/galaxy-notification-enhancer/actions/workflows/android.yml?query=branch%3Amain)에서 가장 최근에 성공한 빌드를 여세요. **Artifacts**에서 ZIP을 내려받아 압축을 풀고 `app-debug.apk`를 설치하세요.
+[v0.7.0 서명 APK 다운로드](https://github.com/hwookim/galaxy-notification-enhancer/releases/download/v0.7.0/Galaxy-Notification-Enhancer-v0.7.0.apk) · v0.6.0 사용자는 기존 앱을 삭제하지 않고 업데이트하세요. GitHub Actions의 디버그 앱은 별도로 설치됩니다.
 
 ## 첫 규칙 만들기
 

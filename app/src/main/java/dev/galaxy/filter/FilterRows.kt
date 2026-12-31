@@ -148,11 +148,11 @@ fun RowScope.EventRow(event: Event) {
 }
 
 @Composable
-fun RowScope.SampleRow(rule: SampleRule, canPost: Boolean, capture: Boolean, edit: () -> Unit, toggle: (Boolean) -> Unit) {
+fun RowScope.SampleRow(rule: SampleRule, canPost: Boolean, capture: Boolean, modeName: String, edit: () -> Unit, toggle: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.weight(1f).testTag("sample-rule-${rule.id}").clickable(onClick = edit)
         .padding(start = 16.dp, end = 6.dp, top = 13.dp, bottom = 13.dp)) {
-        val action = rule.description + (if (rule.mode == RuleMode.NORMAL) "" else " · ${rule.mode.label}") + when {
+        val action = rule.description + (if (rule.mode == RuleMode.NORMAL) "" else " · ${if (rule.mode == RuleMode.SLEEP) modeName else rule.mode.label}") + when {
             !capture && !rule.direct -> " · 분석 중지"
             rule.action == RuleAction.REPEAT && !canPost -> " · 권한 필요"
             else -> ""

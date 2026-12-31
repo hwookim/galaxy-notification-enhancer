@@ -11,6 +11,7 @@ import java.time.LocalDate
 
 class FilterApp : Application() {
     val store: FilterStore by lazy { FilterStore(this).apply { rulesChanged = { reminders.refresh() } } }
+    val scheduler by lazy { ModeScheduler(this) }
     val sleep by lazy { SleepMode(this) }
     val reminders: Reminders by lazy { Reminders(this, store) }
 }
@@ -45,6 +46,27 @@ class FilterStore(context: Context) {
     private val prefs = context.getSharedPreferences("filter", Context.MODE_PRIVATE)
     internal var rulesChanged: () -> Unit = {}
     internal val timing = NotificationTiming(context)
+    var activeMode by mutableStateOf(SLEEP_ID)
+        internal set
+    var modes by mutableStateOf(decodeModes(prefs.getString("modes", null)))
+        private set
+
+    fun modeName(id: String) = modes.firstOrNull { it.id == id }?.name ?: "수면"
+
+    fun saveMode(mode: QuietMode) {
+        require(mode.valid() && modes.none { it.id != mode.id &&
+            (it.name.equals(mode.name, true) || it.overlaps(mode)) })
+        modes = if (modes.any { it.id == mode.id }) modes.map { if (it.id == mode.id) mode else it }
+            else modes + mode
+        prefs.edit().putString("modes", encodeModes(modes)).apply()
+    }
+
+    fun deleteMode(id: String) {
+        require(id != SLEEP_ID && sampleRules.none { it.modeId == id })
+        modes = modes.filterNot { it.id == id }
+        prefs.edit().putString("modes", encodeModes(modes)).apply()
+    }
+
     var sleeping by mutableStateOf(false)
         internal set
     var captureAll by mutableStateOf(prefs.getBoolean("captureAll", false))

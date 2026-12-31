@@ -105,4 +105,29 @@ class DashboardTest {
         onNodeWithText("규칙 저장").performScrollTo().performClick()
         runOnIdle { assertTrue(store.channels == mapOf("#team" to true)) }
     }
+
+    @Test fun addCustomModeAndUseItInEscalatingRule() = with(ui) {
+        onNodeWithText("수면 모드", substring = true).performClick()
+        onNodeWithText("모드 추가").performScrollTo().performClick()
+        onNodeWithTag("mode-name").performTextReplacement("집중")
+        onNodeWithTag("auto-mode").performClick()
+        onNodeWithText("모드 저장").assertIsNotEnabled()
+        onNodeWithTag("auto-mode").performClick()
+        onNodeWithText("모드 저장").performScrollTo().performClick()
+        val mode = runOnIdle { FilterStore(activity).modes.single { it.name == "집중" } }
+        onNodeWithText("취소").performScrollTo().performClick()
+        onNodeWithContentDescription("규칙 추가").performScrollTo().performClick()
+        onNodeWithText("Slack").performClick()
+        onNodeWithTag("direct-value").performTextReplacement("Example")
+        onNodeWithTag("action-REPEAT").performScrollTo().performClick()
+        onNodeWithTag("scope-SLEEP").performScrollTo().performClick()
+        onNodeWithTag("profile-${mode.id}").performScrollTo().performClick()
+        onNodeWithTag("repeat-minutes").performScrollTo().performTextReplacement("3")
+        onNodeWithTag("staged").performScrollTo().performClick()
+        onNodeWithText("규칙 저장").performScrollTo().performClick()
+        runOnIdle {
+            val rule = FilterStore(activity).sampleRules.single()
+            assertTrue(rule.modeId == mode.id && rule.escalation == Escalation(5, 10, 2))
+        }
+    }
 }

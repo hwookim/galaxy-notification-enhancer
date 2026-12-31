@@ -17,7 +17,7 @@ fun FilterStore.evaluate(facts: NotificationFacts, clearable: Boolean): Decision
     if (repeat != null) {
         val name = if (repeat.direct && repeat.conditions.single().field == RuleField.SENDER)
             "${facts.appLabel} · ${repeat.conditions.single().value}" else facts.appLabel
-        return Decision(Verdict.REPEAT, ReminderRule(name, repeat.minutes, sampleId = repeat.id))
+        return Decision(Verdict.REPEAT, ReminderRule(name, repeat.minutes, sampleId = repeat.id, escalation = repeat.escalation))
     }
     if (!enabled) return Decision(original)
     // Prefer delaying to deleting. For overlapping rules use the shortest interval.
@@ -37,11 +37,11 @@ private fun FilterStore.sleepDecision(facts: NotificationFacts, clearable: Boole
         else -> facts
     }
     val matching = sampleRules.filter {
-        it.mode.includes(true) && (it.direct || captureAll) && it.matches(current)
+        it.appliesTo(activeMode) && (it.direct || captureAll) && it.matches(current)
     }
     if (matching.any { it.action == RuleAction.ALLOW }) return Decision(Verdict.WAKE)
     val repeat = matching.filter { it.action == RuleAction.REPEAT }.minByOrNull { it.minutes }
         ?: return Decision(Verdict.QUIET)
     if (!clearable) return Decision(Verdict.WAKE)
-    return Decision(Verdict.REPEAT, ReminderRule(facts.appLabel, repeat.minutes, repeat.id, sleep = true))
+    return Decision(Verdict.REPEAT, ReminderRule(facts.appLabel, repeat.minutes, repeat.id, sleep = true, escalation = repeat.escalation))
 }

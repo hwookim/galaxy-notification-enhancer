@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -43,7 +45,7 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
 
     init {
         // Notifications can survive a process restart, unlike the in-memory queue.
-        notifications.activeNotifications.filter { it.notification.channelId == REMINDER_CHANNEL || it.notification.channelId == SLEEP_CHANNEL }
+        notifications.activeNotifications.filter { it.notification.channelId == REMINDER_CHANNEL || it.notification.channelId == SLEEP_CHANNEL || it.notification.channelId?.startsWith("step_") == true }
             .forEach { notifications.cancel(it.id) }
         notifications.createNotificationChannel(NotificationChannel(
             REMINDER_CHANNEL, "반복 알림", NotificationManager.IMPORTANCE_HIGH
@@ -53,7 +55,7 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
     fun connect(service: SlackListener) {
         listener = service
         connected = true
-        app.sleep.refresh()
+        app.scheduler.sync()
         refresh()
     }
 
@@ -76,7 +78,7 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
     }
 
     private fun watchesRule(rule: SampleRule) =
-        rule.mode.includes(store.sleeping) && (store.captureAll || rule.direct) && rule.enabled && rule.action == RuleAction.REPEAT
+        (if (store.sleeping) rule.appliesTo(store.activeMode) else rule.mode.includes(false)) && (store.captureAll || rule.direct) && rule.enabled && rule.action == RuleAction.REPEAT
 
     fun watches(pkg: String) = store.sampleRules.any { it.packageName == pkg && watchesRule(it) }
 
@@ -145,14 +147,45 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
         post(id, null, sbn.notification.contentIntent, label)
     }
 
+    private fun stepChannel(level: AlertLevel, quiet: Boolean): String {
+        val id = "step_${level.name}_$quiet"
+        val existing = notifications.getNotificationChannel(id)
+        if (existing == null || (quiet && !existing.canBypassDnd())) {
+            val label = if (level == AlertLevel.ALARM) "알람음" else "긴 진동"
+            val channel = NotificationChannel(id, "$label · ${if (quiet) "모드" else "일반"}",
+                NotificationManager.IMPORTANCE_HIGH).apply {
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 700, 250, 700, 250, 900)
+                if (level == AlertLevel.ALARM) {
+                    setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+                        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+                } else setSound(null, null)
+                if (quiet && notifications.isNotificationPolicyAccessGranted) setBypassDnd(true)
+            }
+            notifications.createNotificationChannel(channel)
+        }
+        return if (quiet && notifications.getNotificationChannel(id)?.canBypassDnd() != true)
+            SLEEP_CHANNEL else id
+    }
+
+    fun testStep(level: AlertLevel) {
+        post(3, null, null, "단계별 반복 테스트", level)
+    }
+
     fun testSleep() = post(2, null, null, "수면 예외 테스트")
 
     fun test() = post(TEST_ID, null, null)
 
-    private fun post(id: Int, rule: ReminderRule?, target: PendingIntent?, relay: String? = null) {
+    private fun post(id: Int, rule: ReminderRule?, target: PendingIntent?, relay: String? = null, testLevel: AlertLevel? = null) {
         if (Build.VERSION.SDK_INT >= 33 &&
             app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        val channel = if (relay != null || rule?.sleep == true) SLEEP_CHANNEL else REMINDER_CHANNEL
+        val level = testLevel ?: rule?.level ?: AlertLevel.NORMAL
+        val quiet = if (testLevel != null) store.sleeping else relay != null || rule?.sleep == true
+        val base = if (quiet) SLEEP_CHANNEL else REMINDER_CHANNEL
+        val channel = if (level == AlertLevel.NORMAL) base else
+            runCatching { stepChannel(level, quiet) }.getOrDefault(base)
+        // Replace a previous stage explicitly so Android uses the new channel.
+        if (level != AlertLevel.NORMAL) notifications.cancel(id)
         val builder = Notification.Builder(app, channel)
             .setSmallIcon(R.drawable.filter_bell)
             .setContentTitle(relay ?: rule?.name ?: "반복 알림 테스트")

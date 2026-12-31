@@ -38,11 +38,15 @@ data class SampleRule(
     val id: String = UUID.randomUUID().toString(),
     val profileSerial: Long? = null,
     val direct: Boolean = false,
-    val mode: RuleMode = RuleMode.NORMAL
+    val mode: RuleMode = RuleMode.NORMAL,
+    val modeId: String = SLEEP_ID,
+    val escalation: Escalation? = null
 )
 
+fun SampleRule.appliesTo(id: String) = mode == RuleMode.BOTH || (mode == RuleMode.SLEEP && modeId == id)
+
 val SampleRule.description: String get() = when (action) {
-    RuleAction.REPEAT -> "${minutes}분마다 반복"
+    RuleAction.REPEAT -> if (escalation == null) "${minutes}분마다 반복" else "${minutes}분 후 단계별 반복"
     RuleAction.COOLDOWN -> "${minutes}분 쿨다운"
     RuleAction.BATCH -> "${minutes}분마다 모아서 받기"
     else -> action.label
@@ -51,6 +55,8 @@ val SampleRule.description: String get() = when (action) {
 val SampleRule.directBlock get() = direct && action == RuleAction.BLOCK
 
 fun SampleRule.valid() =
+    (escalation == null || (action == RuleAction.REPEAT && escalation.valid(minutes))) &&
+    (mode == RuleMode.SLEEP || modeId == SLEEP_ID) &&
     (mode == RuleMode.NORMAL || action == RuleAction.ALLOW || action == RuleAction.REPEAT) && packageName.isNotBlank() && id.isNotBlank() && minutes in 1..60 &&
     (profileSerial == null || profileSerial >= 0) &&
     (!direct || (profileSerial == null && conditions.size == 1 && conditions.single().mode == MatchMode.EXACT &&
@@ -98,12 +104,14 @@ fun SampleRule.matches(facts: NotificationFacts): Boolean {
 private fun SampleRule.criteria() = conditions.map { it.copy(value = it.value.trim().lowercase()) }.toSet()
 
 fun SampleRule.sameCriteria(other: SampleRule) =
-    (mode == other.mode || mode == RuleMode.BOTH || other.mode == RuleMode.BOTH) &&
+    ((mode == other.mode && modeId == other.modeId) || mode == RuleMode.BOTH || other.mode == RuleMode.BOTH) &&
     direct == other.direct && (!direct || action == other.action) && packageName == other.packageName && profileSerial == other.profileSerial && criteria() == other.criteria()
 
 fun encodeRules(rules: List<SampleRule>): String = JSONArray(rules.map { rule ->
     JSONObject()
         .put("id", rule.id).put("direct", rule.direct).put("mode", rule.mode.name)
+        .put("modeId", rule.modeId)
+        .put("steps", rule.escalation?.let { JSONArray(listOf(it.vibration, it.alarm, it.interval)) })
         .put("profile", rule.profileSerial)
         .put("packageName", rule.packageName)
         .put("appLabel", rule.appLabel)
@@ -125,7 +133,8 @@ private fun JSONObject.readRule(): SampleRule {
     return SampleRule(get("packageName") as String, get("appLabel") as String, conditions,
         RuleAction.valueOf(getString("action")), get("minutes") as Int, get("enabled") as Boolean,
         get("id") as String, if (has("profile")) (get("profile") as Number).toLong() else null, optBoolean("direct", false),
-        RuleMode.valueOf(optString("mode", RuleMode.NORMAL.name)))
+        RuleMode.valueOf(optString("mode", RuleMode.NORMAL.name)), optString("modeId", SLEEP_ID),
+        optJSONArray("steps")?.let { Escalation(it.getInt(0), it.getInt(1), it.getInt(2)) })
 }
 
 fun decodeRules(value: String?): List<SampleRule> {

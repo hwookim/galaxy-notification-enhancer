@@ -52,4 +52,19 @@ class ReminderDeliveryTest {
         assertTrue(manager.activeNotifications.isEmpty())
         service.destroy()
     }
+
+    @Test fun stepTestsUseDistinctNotificationChannels() {
+        val app = RuntimeEnvironment.getApplication() as FilterApp
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val manager = app.getSystemService(NotificationManager::class.java)
+        app.reminders.testStep(AlertLevel.VIBRATE)
+        val vibration = manager.getNotificationChannel(manager.activeNotifications.single().notification.channelId)
+        assertTrue(vibration.shouldVibrate())
+        assertNull(vibration.sound)
+        app.reminders.testStep(AlertLevel.ALARM)
+        val alarm = manager.getNotificationChannel(manager.activeNotifications.single().notification.channelId)
+        assertNotEquals(vibration.id, alarm.id)
+        assertEquals(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM), alarm.sound)
+        assertFalse(alarm.canBypassDnd())
+    }
 }

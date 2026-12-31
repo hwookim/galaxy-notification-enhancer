@@ -24,7 +24,8 @@ class SleepMode(private val app: FilterApp) {
     private val prefs = app.getSharedPreferences("sleep", Context.MODE_PRIVATE)
     private val uri = Uri.parse("condition://${app.packageName}/sleep")
     private val activity = ComponentName(app, MainActivity::class.java)
-    private val title = "Notification Enhancer · 수면"
+    private val title = "Notification Enhancer · 모드"
+    val automatic get() = configured && prefs.getBoolean("auto", false)
     var policyAccess by mutableStateOf(false)
         private set
     var channelReady by mutableStateOf(false)
@@ -63,6 +64,7 @@ class SleepMode(private val app: FilterApp) {
             return
         }
         try {
+            app.store.activeMode = prefs.getString("profile", null) ?: SLEEP_ID
             val rule = ownRule()
             val priority = manager.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_PRIORITY
             val active = rule != null && rule.value.isEnabled && priority &&
@@ -71,11 +73,18 @@ class SleepMode(private val app: FilterApp) {
             if (rule == null) forget()
         } catch (_: RuntimeException) {
             app.store.sleeping = false
-            error = "방해 금지 설정에서 수면 규칙을 확인하세요."
+            error = "방해 금지 설정에서 앱의 규칙을 확인하세요."
         }
     }
 
-    fun start() {
+    fun switchAutomatic(profile: String) {
+        if (!automatic) return
+        app.store.activeMode = profile
+        prefs.edit().putString("profile", profile).putLong("since", System.currentTimeMillis()).apply()
+        app.reminders.refresh()
+    }
+
+    fun start(profile: String = SLEEP_ID, automatic: Boolean = false) {
         refresh()
         if (!policyAccess || !channelReady || configured || !app.reminders.connected) return
         if (manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) {
@@ -83,9 +92,11 @@ class SleepMode(private val app: FilterApp) {
             return
         }
         try {
+            app.store.activeMode = profile
             val id = ownRule()?.key ?: manager.addAutomaticZenRule(AutomaticZenRule(
                 title, null, activity, uri, sleepPolicy(), NotificationManager.INTERRUPTION_FILTER_PRIORITY, true))
-            prefs.edit().putString("id", id).putLong("since", System.currentTimeMillis()).apply()
+            prefs.edit().putString("id", id).putString("profile", profile).putBoolean("auto", automatic)
+                .putLong("since", System.currentTimeMillis()).apply()
             configured = true
             manager.setAutomaticZenRuleState(id, Condition(uri, title, Condition.STATE_TRUE))
             error = null
@@ -93,7 +104,7 @@ class SleepMode(private val app: FilterApp) {
             app.reminders.refresh()
         } catch (_: RuntimeException) {
             stop()
-            error = "수면 모드를 시작하지 못했어요. 방해 금지 설정을 확인하세요."
+            error = "모드를 시작하지 못했어요. 방해 금지 설정을 확인하세요."
         }
     }
 
@@ -107,13 +118,13 @@ class SleepMode(private val app: FilterApp) {
         try {
             val rule = ownRule()
             if (rule != null && !manager.removeAutomaticZenRule(rule.key)) {
-                error = "방해 금지 설정에서 수면 규칙을 꺼 주세요."
+                error = "방해 금지 설정에서 앱의 규칙을 꺼 주세요."
                 return
             }
             forget()
             error = null
         } catch (_: RuntimeException) {
-            error = "방해 금지 접근을 다시 허용하거나 시스템에서 수면 규칙을 꺼 주세요."
+            error = "방해 금지 접근을 다시 허용하거나 시스템에서 앱의 방해 금지 규칙을 꺼 주세요."
         }
         app.reminders.refresh()
     }

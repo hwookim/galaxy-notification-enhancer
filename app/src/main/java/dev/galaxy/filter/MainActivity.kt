@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        (application as FilterApp).sleep.refresh()
+        (application as FilterApp).scheduler.sync()
         (application as FilterApp).reminders.refresh()
         access = getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(this, SlackListener::class.java))
@@ -144,7 +144,7 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
                     item {
                         if (!store.sleeping) Master(store, access, today) { panel = Panel.Access }
                         TextButton({ panel = Panel.Sleep }, Modifier.fillMaxWidth()) {
-                            Text(if (store.sleeping) "수면 모드 · 켜짐  〉" else "수면 모드  〉")
+                            Text(if (store.sleeping) "${store.modeName(store.activeMode)} 모드 · 켜짐  〉" else "수면 모드 · 모드 관리  〉")
                         }
                         if (!store.captureAll) {
                             OutlinedButton({ panel = Panel.Capture }, Modifier.fillMaxWidth().padding(top = 10.dp)) {
@@ -175,7 +175,7 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
                     if (store.sampleRules.isEmpty()) item { Empty("최근 알림이나 + 버튼으로 규칙을 추가하세요") }
                     itemsIndexed(store.sampleRules, key = { _, rule -> rule.id }) { index, rule ->
                         ListRow(index, store.sampleRules.size) {
-                            SampleRow(rule, reminders.postAllowed, store.captureAll,
+                            SampleRow(rule, reminders.postAllowed, store.captureAll, store.modeName(rule.modeId),
                                 { panel = Panel.ComposeRule(rule = rule) }) {
                                 store.saveRule(rule.copy(enabled = it))
                             }

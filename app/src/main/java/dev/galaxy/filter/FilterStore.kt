@@ -11,6 +11,7 @@ import java.time.LocalDate
 
 class FilterApp : Application() {
     val store: FilterStore by lazy { FilterStore(this).apply { rulesChanged = { reminders.refresh() } } }
+    val sleep by lazy { SleepMode(this) }
     val reminders: Reminders by lazy { Reminders(this, store) }
 }
 
@@ -18,6 +19,8 @@ data class Event(val time: Long, val senders: Senders, val verdict: Verdict,
                  val facts: NotificationFacts? = null) {
     val blocked get() = verdict.blocked
     val status get() = when (verdict) {
+        Verdict.QUIET -> "수면"
+        Verdict.WAKE -> "예외"
         Verdict.COOLDOWN -> "쿨다운"
         Verdict.DEFERRED -> "미룸"
         Verdict.DELIVERED -> "재표시"
@@ -42,6 +45,8 @@ class FilterStore(context: Context) {
     private val prefs = context.getSharedPreferences("filter", Context.MODE_PRIVATE)
     internal var rulesChanged: () -> Unit = {}
     internal val timing = NotificationTiming(context)
+    var sleeping by mutableStateOf(false)
+        internal set
     var captureAll by mutableStateOf(prefs.getBoolean("captureAll", false))
         private set
     var sampleRules by mutableStateOf(loadRules(context, prefs))

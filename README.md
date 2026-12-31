@@ -15,7 +15,13 @@
 
 ## Notification Enhancer 설치 (Android 11 이상)
 
-[v0.9.0 서명 APK 다운로드](https://github.com/hwookim/galaxy-notification-enhancer/releases/download/v0.9.0/Galaxy-Notification-Enhancer-v0.9.0.apk) · 기존 릴리스 사용자는 앱을 삭제하지 않고 업데이트하세요. GitHub Actions의 디버그 앱은 별도로 설치됩니다.
+[v0.10.0 서명 APK 다운로드](https://github.com/hwookim/galaxy-notification-enhancer/releases/download/v0.10.0/Galaxy-Notification-Enhancer-v0.10.0.apk) · 기존 릴리스 사용자는 앱을 삭제하지 않고 업데이트하세요. GitHub Actions의 디버그 앱은 별도로 설치됩니다.
+
+## 수면 모드 (실험 기능)
+
+**내 규칙 → + → Slack**에서 발신인별로 **허용** 또는 **반복**을 선택하고 적용 모드를 **수면** 또는 **항상**으로 지정하세요. 홈의 **수면 모드**에서 권한과 예외 목록을 확인하고 직접 켜고 끕니다. 업데이트 전 규칙은 **일반**으로 유지됩니다.
+
+Android 방해 금지 규칙으로 전화와 알람을 허용하고, 예외에 맞는 새 알림은 전용 채널로 전달합니다. 실제 소리는 기기 설정에 따라 달라집니다. 중요한 연락에 사용하기 전에 [수면 모드 확인 절차](docs/usage.md#수면-모드)를 따라 잠금 화면에서 시험하세요.
 
 ## 내 규칙
 

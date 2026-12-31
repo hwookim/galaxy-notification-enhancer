@@ -31,6 +31,10 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
     private val wake = PendingIntent.getBroadcast(app, 0, Intent(app, ReminderReceiver::class.java),
         PendingIntent.FLAG_IMMUTABLE)
     private val queue = ReminderQueue()
+    private val relays = mutableMapOf<String, Int>()
+    private var nextRelay = -100
+    var connected by mutableStateOf(false)
+        private set
     private var listener: SlackListener? = null
     var postAllowed by mutableStateOf(false)
         private set
@@ -39,7 +43,7 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
 
     init {
         // Notifications can survive a process restart, unlike the in-memory queue.
-        notifications.activeNotifications.filter { it.notification.channelId == REMINDER_CHANNEL }
+        notifications.activeNotifications.filter { it.notification.channelId == REMINDER_CHANNEL || it.notification.channelId == SLEEP_CHANNEL }
             .forEach { notifications.cancel(it.id) }
         notifications.createNotificationChannel(NotificationChannel(
             REMINDER_CHANNEL, "반복 알림", NotificationManager.IMPORTANCE_HIGH
@@ -48,12 +52,15 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
 
     fun connect(service: SlackListener) {
         listener = service
+        connected = true
+        app.sleep.refresh()
         refresh()
     }
 
     fun disconnect(service: SlackListener) {
         if (listener !== service) return
         listener = null
+        connected = false
         refresh()
     }
 
@@ -69,17 +76,22 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
     }
 
     private fun watchesRule(rule: SampleRule) =
-        (store.captureAll || rule.direct) && rule.enabled && rule.action == RuleAction.REPEAT
+        rule.mode.includes(store.sleeping) && (store.captureAll || rule.direct) && rule.enabled && rule.action == RuleAction.REPEAT
 
     fun watches(pkg: String) = store.sampleRules.any { it.packageName == pkg && watchesRule(it) }
 
     // Check the live notifications again before every alert, including
     // after Doze or a delayed alarm. Never persist text, keys or PendingIntents.
     fun refresh(removed: String? = null) {
+        if (app.sleep.configured) app.sleep.refresh()
+        if (!store.sleeping) {
+            relays.values.forEach { notifications.cancel(it) }
+            relays.clear()
+        }
         postAllowed = canPost()
         exactAllowed = canScheduleExact()
         val hasRules = store.sampleRules.any(::watchesRule)
-        val active = if (listener != null && hasRules && postAllowed) {
+        val active = if (listener != null && hasRules && (if (store.sleeping) app.sleep.channelReady else postAllowed)) {
             try {
                 listener?.activeNotifications.orEmpty()
             } catch (_: SecurityException) {
@@ -93,6 +105,7 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
         val pending = mutableMapOf<String, ReminderRule>()
         val targets = mutableMapOf<String, PendingIntent?>()
         for (sbn in active) {
+            if (store.sleeping && sbn.postTime < app.sleep.started) continue
             if (sbn.key == removed || !watches(sbn.packageName)) continue
             val facts = extractFacts(app, sbn, if (store.enabled) store.groups else emptySet()) ?: continue
             val rule = store.evaluate(facts, sbn.isClearable).reminder ?: continue
@@ -122,20 +135,33 @@ class Reminders(private val app: FilterApp, private val store: FilterStore) {
         alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, due, wake)
     }
 
+    fun removeRelay(key: String) {
+        relays.remove(key)?.let { notifications.cancel(it) }
+    }
+
+    fun relay(sbn: StatusBarNotification, label: String) {
+        if (!store.sleeping || sbn.postTime < app.sleep.started) return
+        val id = relays.getOrPut(sbn.key) { nextRelay-- }
+        post(id, null, sbn.notification.contentIntent, label)
+    }
+
+    fun testSleep() = post(2, null, null, "수면 예외 테스트")
+
     fun test() = post(TEST_ID, null, null)
 
-    private fun post(id: Int, rule: ReminderRule?, target: PendingIntent?) {
+    private fun post(id: Int, rule: ReminderRule?, target: PendingIntent?, relay: String? = null) {
         if (Build.VERSION.SDK_INT >= 33 &&
             app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        val builder = Notification.Builder(app, REMINDER_CHANNEL)
+        val channel = if (relay != null || rule?.sleep == true) SLEEP_CHANNEL else REMINDER_CHANNEL
+        val builder = Notification.Builder(app, channel)
             .setSmallIcon(R.drawable.filter_bell)
-            .setContentTitle(rule?.name ?: "반복 알림 테스트")
-            .setContentText(if (rule == null) "소리와 진동을 확인하세요." else "확인할 알림이 남아 있습니다.")
+            .setContentTitle(relay ?: rule?.name ?: "반복 알림 테스트")
+            .setContentText(if (rule == null && id >= 0) "소리와 진동을 확인하세요." else "확인할 알림이 남아 있습니다.")
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
-        if (rule == null) builder.setTimeoutAfter(15_000)
+        target?.let { builder.setContentIntent(it) }
+        if (rule == null) builder.setTimeoutAfter(30_000)
         else {
-            target?.let { builder.setContentIntent(it) }
             val stop = PendingIntent.getBroadcast(app, id,
                 Intent(app, ReminderReceiver::class.java).setAction(STOP).putExtra("id", id),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

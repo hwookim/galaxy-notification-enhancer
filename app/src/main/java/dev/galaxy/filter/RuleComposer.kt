@@ -39,6 +39,7 @@ fun RuleComposer(store: FilterStore, reminders: Reminders, facts: NotificationFa
     val candidateIndexes = remember(base) { mutableStateMapOf<RuleField, Int>() }
     var appOnly by remember(base) { mutableStateOf(existing?.conditions?.isEmpty() == true) }
     var action by remember(base) { mutableStateOf(base.action) }
+    var mode by remember(base) { mutableStateOf(base.mode) }
     var minutes by remember(base) { mutableStateOf(base.minutes.toString()) }
     var deleting by remember(base) { mutableStateOf(false) }
     val interval = if (action.timed) minutes.toIntOrNull() else base.minutes
@@ -54,7 +55,9 @@ fun RuleComposer(store: FilterStore, reminders: Reminders, facts: NotificationFa
     val conditions = if (base.direct) listOf(Condition(field, MatchMode.EXACT, normalized.orEmpty()))
         else if (appOnly) emptyList() else RuleField.entries.mapNotNull { selected[it] }
         .map { it.copy(value = it.value.trim()) }
-    val rule = base.copy(conditions = conditions, action = action, minutes = interval ?: 0)
+    val supportsSleep = action == RuleAction.ALLOW || action == RuleAction.REPEAT
+    val rule = base.copy(conditions = conditions, action = action, minutes = interval ?: 0,
+        mode = if (supportsSleep) mode else RuleMode.NORMAL)
     val ready = rule.valid() && (appOnly || conditions.isNotEmpty())
     val duplicate = ready && store.sampleRules.any { it.id != base.id && it.sameCriteria(rule) }
     val colors = MaterialTheme.colorScheme
@@ -121,6 +124,11 @@ fun RuleComposer(store: FilterStore, reminders: Reminders, facts: NotificationFa
         RuleAction.entries.chunked(3).forEach { row ->
             Options(row, action, "action", { it.label }) { action = it }
         }
+        if (supportsSleep) {
+            Text("적용 모드", Modifier.fillMaxWidth(), style = type.labelLarge)
+            Options(RuleMode.entries, mode, "scope", { it.label }) { mode = it }
+            if (mode != RuleMode.NORMAL) Hint("수면 중에는 새 알림이 오면 수면 예외 채널로 바로 알려요.")
+        }
         when (action) {
             RuleAction.BLOCK -> Hint(if (store.enabled)
                 "삭제할 수 있는 알림만 지워요. 소리나 진동이 먼저 발생할 수 있어요."
@@ -134,7 +142,7 @@ fun RuleComposer(store: FilterStore, reminders: Reminders, facts: NotificationFa
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = interval == null || interval !in 1..60)
                 if (action == RuleAction.REPEAT) {
-                    Hint("원본 알림이 남아 있는 동안 반복해요. 허용이나 차단이 우선해요.")
+                    Hint("원본 알림이 남아 있는 동안 반복해요. 허용이 우선해요.")
                     ReminderControls(reminders)
                 } else {
                     Hint(if (action == RuleAction.COOLDOWN)

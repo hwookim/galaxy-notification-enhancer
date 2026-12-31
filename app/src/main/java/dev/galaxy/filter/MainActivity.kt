@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        (application as FilterApp).sleep.refresh()
         (application as FilterApp).reminders.refresh()
         access = getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(this, SlackListener::class.java))
@@ -80,6 +81,7 @@ private val Night = darkColorScheme(
 )
 
 private sealed interface Panel {
+    data object Sleep : Panel
     data object New : Panel
     data object About : Panel
     data class ComposeRule(val facts: NotificationFacts? = null, val rule: SampleRule? = null, val direct: Boolean = false, val event: Event? = null) : Panel
@@ -140,7 +142,10 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
             } else {
                 LazyColumn(state = homeState, contentPadding = PaddingValues(bottom = 24.dp)) {
                     item {
-                        Master(store, access, today) { panel = Panel.Access }
+                        if (!store.sleeping) Master(store, access, today) { panel = Panel.Access }
+                        TextButton({ panel = Panel.Sleep }, Modifier.fillMaxWidth()) {
+                            Text(if (store.sleeping) "수면 모드 · 켜짐  〉" else "수면 모드  〉")
+                        }
                         if (!store.captureAll) {
                             OutlinedButton({ panel = Panel.Capture }, Modifier.fillMaxWidth().padding(top = 10.dp)) {
                                 Text("모든 앱에서 규칙 만들기")
@@ -197,6 +202,7 @@ private fun Dashboard(store: FilterStore, reminders: Reminders, access: Boolean,
                 }
             }
         }
+        Panel.Sleep -> SleepSheet(store, reminders, access, settings, close)
         Panel.New -> Sheet("규칙 추가", close) {
             Text("최근 알림을 누르면 다른 앱도 설정할 수 있어요.")
             for (app in listOf(SourceApp.SLACK, SourceApp.GITHUB)) {

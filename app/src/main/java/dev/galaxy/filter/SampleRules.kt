@@ -20,6 +20,12 @@ enum class RuleAction(val label: String) {
     val suppresses get() = this == BLOCK || this == COOLDOWN || this == BATCH
 }
 
+enum class RuleMode(val label: String) {
+    NORMAL("일반"), SLEEP("수면"), BOTH("항상");
+
+    fun includes(sleeping: Boolean) = this == BOTH || sleeping == (this == SLEEP)
+}
+
 data class Condition(val field: RuleField, val mode: MatchMode, val value: String)
 
 data class SampleRule(
@@ -31,7 +37,8 @@ data class SampleRule(
     val enabled: Boolean = true,
     val id: String = UUID.randomUUID().toString(),
     val profileSerial: Long? = null,
-    val direct: Boolean = false
+    val direct: Boolean = false,
+    val mode: RuleMode = RuleMode.NORMAL
 )
 
 val SampleRule.description: String get() = when (action) {
@@ -43,7 +50,8 @@ val SampleRule.description: String get() = when (action) {
 
 val SampleRule.directBlock get() = direct && action == RuleAction.BLOCK
 
-fun SampleRule.valid() = packageName.isNotBlank() && id.isNotBlank() && minutes in 1..60 &&
+fun SampleRule.valid() =
+    (mode == RuleMode.NORMAL || action == RuleAction.ALLOW || action == RuleAction.REPEAT) && packageName.isNotBlank() && id.isNotBlank() && minutes in 1..60 &&
     (profileSerial == null || profileSerial >= 0) &&
     (!direct || (profileSerial == null && conditions.size == 1 && conditions.single().mode == MatchMode.EXACT &&
         when (packageName) {
@@ -90,11 +98,12 @@ fun SampleRule.matches(facts: NotificationFacts): Boolean {
 private fun SampleRule.criteria() = conditions.map { it.copy(value = it.value.trim().lowercase()) }.toSet()
 
 fun SampleRule.sameCriteria(other: SampleRule) =
+    (mode == other.mode || mode == RuleMode.BOTH || other.mode == RuleMode.BOTH) &&
     direct == other.direct && (!direct || action == other.action) && packageName == other.packageName && profileSerial == other.profileSerial && criteria() == other.criteria()
 
 fun encodeRules(rules: List<SampleRule>): String = JSONArray(rules.map { rule ->
     JSONObject()
-        .put("id", rule.id).put("direct", rule.direct)
+        .put("id", rule.id).put("direct", rule.direct).put("mode", rule.mode.name)
         .put("profile", rule.profileSerial)
         .put("packageName", rule.packageName)
         .put("appLabel", rule.appLabel)
@@ -115,7 +124,8 @@ private fun JSONObject.readRule(): SampleRule {
     }
     return SampleRule(get("packageName") as String, get("appLabel") as String, conditions,
         RuleAction.valueOf(getString("action")), get("minutes") as Int, get("enabled") as Boolean,
-        get("id") as String, if (has("profile")) (get("profile") as Number).toLong() else null, optBoolean("direct", false))
+        get("id") as String, if (has("profile")) (get("profile") as Number).toLong() else null, optBoolean("direct", false),
+        RuleMode.valueOf(optString("mode", RuleMode.NORMAL.name)))
 }
 
 fun decodeRules(value: String?): List<SampleRule> {

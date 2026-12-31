@@ -28,6 +28,19 @@ class DashboardTest {
         }
     }
 
+    @Test fun sleepSetupAndRuleMode() = with(ui) {
+        onNodeWithText("수면 모드", substring = true).performClick()
+        onNodeWithText("방해 금지 접근 허용").performScrollTo().assertIsDisplayed()
+        onNodeWithText("취소").performScrollTo().performClick()
+        onNodeWithContentDescription("규칙 추가").performScrollTo().performClick()
+        onNodeWithText("Slack").performClick()
+        onNodeWithTag("direct-value").performTextReplacement("Example")
+        onNodeWithTag("action-ALLOW").performScrollTo().performClick()
+        onNodeWithTag("scope-SLEEP").performScrollTo().performClick()
+        onNodeWithText("규칙 저장").performScrollTo().performClick()
+        runOnIdle { assertTrue(FilterStore(activity).sampleRules.single().mode == RuleMode.SLEEP) }
+    }
+
     @Test fun menuContainsOnlyGeneralSettingsAndAbout() = with(ui) {
         onNodeWithContentDescription("더보기").performClick()
         listOf("Slack 반복 알림", "그룹 멘션", "Slack 채널 차단", "차단 목록").forEach {

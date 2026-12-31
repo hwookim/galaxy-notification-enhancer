@@ -11,7 +11,8 @@ data class NotificationFacts(
     val appLabel: String,
     val values: Map<RuleField, List<String>>,
     val senders: Senders,
-    val profileSerial: Long? = null
+    val profileSerial: Long? = null,
+    val latestSender: String? = null
 )
 
 private const val MAX_ITEMS = 25
@@ -41,10 +42,11 @@ fun extractFacts(context: Context, sbn: StatusBarNotification, groups: Set<Strin
         serial
     }
     val label = if (app == SourceApp.OTHER) context.labelFor(pkg) else app.label
+    var latest: String? = null
     fun facts(values: Map<RuleField, List<String>>, senders: Senders): NotificationFacts {
-        if (profile == null) return NotificationFacts(pkg, label, values, senders)
+        if (profile == null) return NotificationFacts(pkg, label, values, senders, latestSender = latest)
         return NotificationFacts(pkg, "$label · 다른 프로필", values,
-            senders.copy(app = SourceApp.OTHER, groupOnly = false, channel = null), profile)
+            senders.copy(app = SourceApp.OTHER, groupOnly = false, channel = null), profile, latest)
     }
     val values = linkedMapOf<RuleField, List<String>>()
 
@@ -75,6 +77,9 @@ fun extractFacts(context: Context, sbn: StatusBarNotification, groups: Set<Strin
             // MessagingStyle includes older messages and generated title/text summaries.
             val messages = Message.getMessagesFromBundleArray(raw)
             if (messages.size == raw.size && (messages.size == 1 || !senders.incomplete)) {
+                latest = messages.lastOrNull()?.senderPerson?.name?.toString()?.trim()?.takeIf {
+                    it.isNotEmpty() && it.length <= 500 && !senders.incomplete
+                }
                 add(RuleField.TEXT, messages.lastOrNull()?.text)
                 if (app == SourceApp.SLACK && !senders.incomplete &&
                     extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)) {
